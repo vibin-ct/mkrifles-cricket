@@ -562,5 +562,5 @@ nav = st.navigation({
     ],
 })
 st.sidebar.divider()
-st.sidebar.caption(f"{CLUB_NAME}  |  DB: {eng.dialect.name} @ {eng.url.host or 'local file'}")
+st.sidebar.caption(CLUB_NAME)
 nav.run()
