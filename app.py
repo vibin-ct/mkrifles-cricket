@@ -6,6 +6,7 @@ import os
 from datetime import date
 
 import altair as alt
+import numpy as np
 import pandas as pd
 import sqlalchemy as sa
 import streamlit as st
@@ -40,8 +41,11 @@ footer { visibility: hidden; }
 """
 st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
 
-# "selected": fee is due from every selected player; "attended": only from those who attended
-EXPECTED_BASIS = "selected"
+# Only players who attended owe the session fee. Everyone else goes in a separate category,
+# so they never show up as outstanding.
+PAID, PART, PENDING, NO_FEE = "Paid", "Part paid", "Payment pending", "Nothing due"
+ABSENT, ABSENT_PAID, UPCOMING = "Did not attend - no fee", "Did not attend - paid", "Upcoming"
+STATUS_ORDER = [PENDING, PART, PAID, NO_FEE, ABSENT_PAID, ABSENT, UPCOMING]
 
 
 def secret(key, default=None):
@@ -157,8 +161,14 @@ def all_rows():
     for c in ("attended", "paid"):
         df[c] = df[c].fillna(False).astype(bool)
     df["amount_paid"] = df.amount_paid.fillna(0.0)
-    df["expected"] = df.fee if EXPECTED_BASIS == "selected" else df.fee.where(df.attended, 0.0)
+    df["fee"] = df.fee.fillna(0.0)
+    df["expected"] = df.fee.where(df.attended, 0.0)  # no fee is due from players who did not attend
     df["outstanding"] = (df.expected - df.amount_paid).clip(lower=0).where(~df.paid, 0.0)
+    att, got = df.attended, df.amount_paid > 0
+    df["status"] = np.select(
+        [att & (df.outstanding > 0) & got, att & (df.outstanding > 0), att & (df.expected > 0), att,
+         df.session_date.dt.date > date.today(), got],
+        [PART, PENDING, PAID, NO_FEE, UPCOMING, ABSENT_PAID], default=ABSENT)
     return df
 
 
@@ -300,8 +310,8 @@ def page_attendance():
         d[c] = d[c].fillna(False).astype(bool)
     d["amount_paid"] = d.amount_paid.fillna(0.0)
     d["paid_date"] = [to_date(v) for v in d.paid_date]
-    st.caption(f"Fee per player: £{fee:,.2f}. Tick Paid and Save to record the full fee. "
-               "Type an amount only for a part-payment.")
+    st.caption(f"Fee per player: £{fee:,.2f}, due only from players who attended. Tick Paid and Save to "
+               "record the full fee. Type an amount only for a part-payment.")
     if st.button("✅ Mark all attended players as paid (full fee)"):
         with eng.begin() as c:
             c.execute(sp.update().where(sp.c.session_id == sid, sp.c.attended.is_(True),
@@ -338,7 +348,8 @@ def page_attendance():
     s = all_rows()
     s = s[s.session_id == sid]
     n, att = len(s), int(s.attended.sum())
-    paid_n, pend = int(s.paid.sum()), int((s.outstanding > 0).sum())
+    cnt = s.status.value_counts()
+    paid_n, pend = int(cnt.get(PAID, 0)), int(cnt.get(PENDING, 0) + cnt.get(PART, 0))
     st.subheader("Session summary")
     m = st.columns(4)
     m[0].metric("Selected", n)
@@ -346,13 +357,18 @@ def page_attendance():
     m[2].metric("Did not attend", n - att)
     m[3].metric("Paid", paid_n)
     m = st.columns(4)
-    m[0].metric("Pending payment", pend)
-    m[1].metric("Expected", f"£{s.expected.sum():,.2f}")
+    m[0].metric("Pending payment", pend, help="Players who attended and still owe some or all of the fee")
+    m[1].metric("Expected", f"£{s.expected.sum():,.2f}", help="Fee × players who attended")
     m[2].metric("Collected", f"£{s.amount_paid.sum():,.2f}")
-    m[3].metric("Outstanding", f"£{s.outstanding.sum():,.2f}")
+    m[3].metric("Outstanding", f"£{s.outstanding.sum():,.2f}",
+                help="Owed by players who attended. Players who did not attend owe nothing.")
+    st.subheader("Players by payment status")
+    by = (s.groupby("status").player.agg(lambda x: ", ".join(sorted(x))).rename("players").to_frame()
+          .assign(count=cnt).reindex([x for x in STATUS_ORDER if x in cnt.index]).reset_index())
+    st.dataframe(by[["status", "count", "players"]], hide_index=True, use_container_width=True)
     a, b = st.columns(2)
     a.bar_chart(pd.DataFrame({"Players": [att, n - att]}, index=["Attended", "Did not attend"]), color=GREEN)
-    b.bar_chart(pd.DataFrame({"Players": [paid_n, pend]}, index=["Paid", "Pending"]), color=GREEN)
+    b.bar_chart(by.set_index("status")["count"].rename("Players"), color=GREEN)
 
 
 def dash_data(key):
@@ -423,7 +439,8 @@ def page_dashboard():
     m[2].metric("Collected", f"£{df.amount_paid.sum():,.2f}")
     m[3].metric("Outstanding", f"£{df.outstanding.sum():,.2f}")
     st.caption("Attendance % = sessions attended ÷ all sessions the team held, whether or not the player "
-               "voted yes. Upcoming sessions are excluded.")
+               "voted yes. Upcoming sessions are excluded. Fees are only due from players who attended, "
+               "so missed sessions never count as outstanding.")
 
     st.subheader("Attendance by player (out of total sessions)")
     mx = int(g.total_sessions.max())
@@ -546,7 +563,8 @@ def page_profile():
     m[2].metric("Missed", len(h) - att)
     m[3].metric("Paid", f"£{h.amount_paid.sum():,.2f}")
     m[4].metric("Outstanding", f"£{h.outstanding.sum():,.2f}")
-    v = h[["session_date", "venue", "fee", "attended", "paid", "amount_paid", "paid_date", "outstanding"]].copy()
+    v = h[["session_date", "venue", "fee", "attended", "status", "paid", "amount_paid", "paid_date",
+           "outstanding"]].copy()
     v["session_date"] = v.session_date.dt.date
     v["paid_date"] = [to_date(x) for x in v.paid_date]
     st.dataframe(v, hide_index=True, use_container_width=True)

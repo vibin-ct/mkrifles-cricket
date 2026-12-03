@@ -73,6 +73,17 @@ def test_attendance_is_out_of_all_sessions_held(app):
         assert tuple(g.loc[player, cols]) == pytest.approx(row), player
 
 
+def test_players_who_did_not_attend_owe_nothing(app):
+    # Past rows: Alice attended s1, s2 and missed s3; Bob and Eve attended one each. Fee £5, nothing paid.
+    # Only the 4 attendances are owed, so Alice's missed session must not count as outstanding.
+    assert app.metric[3].label == "Outstanding"
+    assert app.metric[3].value == "£20.00"
+    g = stats(app)
+    exp = {"Alice": (10.0, 10.0), "Bob": (5.0, 5.0), "Dan": (0.0, 0.0), "Eve": (5.0, 5.0)}
+    for player, row in exp.items():
+        assert tuple(g.loc[player, ["expected", "outstanding"]]) == pytest.approx(row), player
+
+
 def test_team_filter_limits_sessions_and_players(app):
     app.multiselect(key="dash_tm").set_value(["B"]).run()
     assert not app.exception
