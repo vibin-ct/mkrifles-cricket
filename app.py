@@ -92,7 +92,10 @@ sp = sa.Table("session_players", md, C("id", sa.Integer, primary_key=True),
 
 @st.cache_resource
 def get_engine():
-    e = sa.create_engine(secret("DATABASE_URL"), pool_pre_ping=True, pool_recycle=300)
+    url = sa.engine.make_url(secret("DATABASE_URL"))
+    if url.get_backend_name() == "postgresql" and "sslmode" not in url.query:
+        url = url.update_query_dict({"sslmode": "require"})  # never connect unencrypted
+    e = sa.create_engine(url, pool_pre_ping=True, pool_recycle=300)
     md.create_all(e)
     if e.dialect.name == "postgresql":  # lock the tables away from Supabase's public API
         with e.begin() as c:
