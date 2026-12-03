@@ -577,7 +577,7 @@ nav = st.navigation({
         st.Page(page_attendance, title="Attendance & Payments", icon=":material/fact_check:"),
     ],
     "Insights": [
-        st.Page(page_dashboard, title="Dashboards", icon=":material/monitoring:", default=True),
+        st.Page(page_dashboard, title="Dashboard", icon=":material/monitoring:", default=True),
         st.Page(page_poll, title="Poll vs Attendance", icon=":material/compare_arrows:"),
         st.Page(page_profile, title="Player Profile", icon=":material/person:"),
     ],
