@@ -6,5 +6,9 @@ secondaryBackgroundColor = "#EAE4D3"
 textColor = "#1F2A24"
 font = "sans serif"
 
-[server]
+[client]
+# Hide Streamlit's own menu (print, rerun, clear cache, settings, deploy) for everyone.
 toolbarMode = "minimal"
+# On an error, show visitors a generic message only: no code, tracebacks or database details.
+# Full errors still go to the logs (terminal locally, "Manage app" on Streamlit Cloud).
+showErrorDetails = "none"
