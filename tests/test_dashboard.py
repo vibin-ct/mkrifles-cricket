@@ -19,6 +19,7 @@ def d(days):
 def app(tmp_path, monkeypatch):
     monkeypatch.delenv("APP_PASSWORD", raising=False)
     st.cache_resource.clear()  # get_engine is cached across AppTest runs
+    st.cache_data.clear()  # and so are the app's read queries
     url = f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
     at = AppTest.from_file(APP, default_timeout=30)
     # Setting secrets replaces .streamlit/secrets.toml entirely, so the real DB is never touched.
@@ -46,6 +47,7 @@ def app(tmp_path, monkeypatch):
             x("insert into session_players (session_id, player_id, attended, paid, amount_paid) "
               "values (:s, :p, :a, 0, 0)", s=s, p=p, a=a)
     eng.dispose()
+    st.cache_data.clear()  # rows were written behind the app's back, so drop its cached reads
     at.run()
     assert not at.exception
     return at

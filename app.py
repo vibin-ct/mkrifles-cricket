@@ -3,6 +3,7 @@ Runs on SQLite locally (zero setup) and Postgres/Supabase in production (set DAT
 import hmac
 import io
 import os
+from contextlib import contextmanager
 from datetime import date
 
 import altair as alt
@@ -92,18 +93,30 @@ sp = sa.Table("session_players", md, C("id", sa.Integer, primary_key=True),
               C("paid", sa.Boolean, nullable=False, default=False),
               C("amount_paid", sa.Float, default=0), C("paid_date", sa.Date),
               sa.UniqueConstraint("session_id", "player_id"))
+# Postgres does not index foreign keys by itself. The unique constraints above already cover
+# players.team_id, sessions.team_id and session_players.session_id; this covers lookups by player.
+sa.Index("ix_session_players_player_id", sp.c.player_id)
 
 
 @st.cache_resource
 def get_engine():
     url = sa.engine.make_url(secret("DATABASE_URL"))
-    if url.get_backend_name() == "postgresql" and "sslmode" not in url.query:
+    pg = url.get_backend_name() == "postgresql"
+    if pg and "sslmode" not in url.query:
         url = url.update_query_dict({"sslmode": "require"})  # never connect unencrypted
-    e = sa.create_engine(url, pool_pre_ping=True, pool_recycle=300)
+    kw = {"executemany_mode": "values_plus_batch"} if url.get_driver_name() == "psycopg2" else {}
+    e = sa.create_engine(url, pool_pre_ping=True, pool_recycle=300, **kw)  # batch: many rows, one round trip
     md.create_all(e)
-    if e.dialect.name == "postgresql":  # lock the tables away from Supabase's public API
+    for t in md.sorted_tables:  # create_all skips tables that already exist, so add new indexes to them
+        for ix in t.indexes:
+            ix.create(e, checkfirst=True)
+    if pg:  # lock the tables away from Supabase's public API (only those not locked yet)
         with e.begin() as c:
-            for t in md.tables:
+            off = c.execute(sa.text(
+                "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+                "where n.nspname = current_schema() and c.relname = any(:t) and not c.relrowsecurity"),
+                {"t": list(md.tables)}).scalars().all()
+            for t in off:
                 c.execute(sa.text(f'ALTER TABLE "{t}" ENABLE ROW LEVEL SECURITY'))
     return e
 
@@ -115,13 +128,24 @@ if not secret("DATABASE_URL"):
 eng = get_engine()
 
 
+@st.cache_data(ttl=600, show_spinner=False)
 def q(sql, **p):
+    """Read query. Cached for all users, so clicks and page changes don't go back to the database;
+    tx() empties the cache after every save, and the ttl picks up changes made outside the app."""
     with eng.connect() as c:
         return pd.read_sql(sa.text(sql), c, params=p)
 
 
-def run(stmt):
+@contextmanager
+def tx():
+    """Write transaction. Afterwards the read cache is emptied so every user sees the change."""
     with eng.begin() as c:
+        yield c
+    st.cache_data.clear()
+
+
+def run(stmt):
+    with tx() as c:
         return c.execute(stmt)
 
 
@@ -203,23 +227,32 @@ def page_teams():
                         column_config={"id": None, "name": "Name", "contact": "Contact (optional)",
                                        "active": st.column_config.CheckboxColumn("Active", default=True)})
     if st.button("Save players", type="primary"):
-        keep = set()
+        orig = df.set_index("id")
+        keep, upd, ins = set(), [], []
+        for _, r in ed.iterrows():
+            nm = clean(r["name"])
+            if not nm:
+                continue
+            act = True if pd.isna(r["active"]) else bool(r["active"])
+            row = dict(nm=nm, ct=clean(r["contact"]), act=act)
+            if pd.notna(r["id"]):
+                pid = int(r["id"])
+                keep.add(pid)
+                o = orig.loc[pid]
+                if (nm, row["ct"], act) != (clean(o["name"]), clean(o["contact"]), bool(o["active"])):
+                    upd.append(dict(row, pid=pid))  # only rows that changed
+            else:
+                ins.append(dict(team_id=tid, name=nm, contact=row["ct"], active=act))
+        gone = set(int(x) for x in df.id) - keep  # removed rows -> retire, never delete
         try:
-            with eng.begin() as c:
-                for _, r in ed.iterrows():
-                    nm = clean(r["name"])
-                    if not nm:
-                        continue
-                    act = True if pd.isna(r["active"]) else bool(r["active"])
-                    if pd.notna(r["id"]):
-                        keep.add(int(r["id"]))
-                        c.execute(players.update().where(players.c.id == int(r["id"]))
-                                  .values(name=nm, contact=clean(r["contact"]), active=act))
-                    else:
-                        c.execute(players.insert().values(team_id=tid, name=nm,
-                                                          contact=clean(r["contact"]), active=act))
-                for i in set(int(x) for x in df.id) - keep:  # removed rows -> retire, never delete
-                    c.execute(players.update().where(players.c.id == i).values(active=False))
+            with tx() as c:  # batched: a few statements however many players there are
+                if upd:
+                    c.execute(players.update().where(players.c.id == sa.bindparam("pid")).values(
+                        name=sa.bindparam("nm"), contact=sa.bindparam("ct"), active=sa.bindparam("act")), upd)
+                if ins:
+                    c.execute(players.insert(), ins)
+                if gone:
+                    c.execute(players.update().where(players.c.id.in_(gone)).values(active=False))
         except sa.exc.IntegrityError:
             st.error("Duplicate player name in this team.")
         else:
@@ -248,7 +281,7 @@ def session_form(tid, r=None):
                 st.error("Select at least one player.")
                 return
             try:
-                with eng.begin() as c:
+                with tx() as c:
                     if r is None:
                         s_id = c.execute(sessions.insert().values(
                             team_id=tid, session_date=d, venue=venue.strip(), fee=fee, notes=notes)
@@ -258,10 +291,11 @@ def session_form(tid, r=None):
                         c.execute(sessions.update().where(sessions.c.id == sid).values(
                             session_date=d, venue=venue.strip(), fee=fee, notes=notes))
                     have = {x[0] for x in c.execute(sa.select(sp.c.player_id).where(sp.c.session_id == s_id))}
-                    for p in set(ids) - have:
-                        c.execute(sp.insert().values(session_id=s_id, player_id=int(p)))
-                    for p in have - set(ids):
-                        c.execute(sp.delete().where(sp.c.session_id == s_id, sp.c.player_id == p))
+                    add, drop = set(ids) - have, have - set(ids)
+                    if add:  # one batched insert
+                        c.execute(sp.insert(), [{"session_id": s_id, "player_id": int(p)} for p in add])
+                    if drop:  # one delete
+                        c.execute(sp.delete().where(sp.c.session_id == s_id, sp.c.player_id.in_(drop)))
             except sa.exc.IntegrityError:
                 st.error("A session for this team, date and venue already exists.")
             else:
@@ -313,7 +347,7 @@ def page_attendance():
     st.caption(f"Fee per player: £{fee:,.2f}, due only from players who attended. Tick Paid and Save to "
                "record the full fee. Type an amount only for a part-payment.")
     if st.button("✅ Mark all attended players as paid (full fee)"):
-        with eng.begin() as c:
+        with tx() as c:
             c.execute(sp.update().where(sp.c.session_id == sid, sp.c.attended.is_(True),
                                         sp.c.paid.is_(False))
                       .values(paid=True, amount_paid=fee, paid_date=date.today()))
@@ -330,18 +364,26 @@ def page_attendance():
                        "paid_date": st.column_config.DateColumn("Paid on")})
     if st.button("Save attendance & payments", type="primary"):
         orig = d.set_index("id")
-        with eng.begin() as c:
-            for _, x in ed.iterrows():
-                rid = int(x["id"])
-                amt = 0.0 if pd.isna(x["amount_paid"]) else float(x["amount_paid"])
-                paid = bool(x["paid"])
-                if paid and amt == 0:
-                    amt = fee    # ticked Paid, nothing typed: use the session fee
-                elif not paid and orig.loc[rid, "paid"] and amt == orig.loc[rid, "amount_paid"]:
-                    amt = 0.0    # un-ticked Paid: clear the auto-filled amount
-                pdte = to_date(x["paid_date"]) or (date.today() if (paid or amt > 0) else None)
-                c.execute(sp.update().where(sp.c.id == rid).values(
-                    attended=bool(x["attended"]), paid=paid, amount_paid=amt, paid_date=pdte))
+        rows = []
+        for _, x in ed.iterrows():
+            rid = int(x["id"])
+            o = orig.loc[rid]
+            amt = 0.0 if pd.isna(x["amount_paid"]) else float(x["amount_paid"])
+            paid = bool(x["paid"])
+            if paid and amt == 0:
+                amt = fee    # ticked Paid, nothing typed: use the session fee
+            elif not paid and o["paid"] and amt == o["amount_paid"]:
+                amt = 0.0    # un-ticked Paid: clear the auto-filled amount
+            pdte = to_date(x["paid_date"]) or (date.today() if (paid or amt > 0) else None)
+            new = dict(rid=rid, att=bool(x["attended"]), pd=paid, amt=amt, pdt=pdte)
+            if (new["att"], paid, amt, pdte) != (bool(o["attended"]), bool(o["paid"]),
+                                                  float(o["amount_paid"]), o["paid_date"]):
+                rows.append(new)  # only rows that changed
+        if rows:
+            with tx() as c:  # one batched statement, not one round trip per player
+                c.execute(sp.update().where(sp.c.id == sa.bindparam("rid")).values(
+                    attended=sa.bindparam("att"), paid=sa.bindparam("pd"),
+                    amount_paid=sa.bindparam("amt"), paid_date=sa.bindparam("pdt")), rows)
         st.session_state.pop(key, None)
         st.rerun()
 
