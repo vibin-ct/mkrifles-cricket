@@ -39,6 +39,12 @@ h2 { border-bottom: 3px solid #B3261E; padding-bottom: .3rem; margin-bottom: 1re
 .stButton > button, .stDownloadButton > button { border-radius: 8px; font-weight: 600; }
 [data-testid="stDataFrame"] { border: 1px solid #E3DCC8; border-radius: 10px; overflow: hidden; }
 footer { visibility: hidden; }
+.nm-loading { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; min-height: 60vh; }
+.nm-spin { width: 54px; height: 54px; border-radius: 50%; border: 6px solid #E3DCC8;
+    border-top-color: #B3261E; border-right-color: #14532D; animation: nm-spin .9s linear infinite; }
+.nm-loading p { color: #14532D; font-weight: 600; margin: 0; }
+@keyframes nm-spin { to { transform: rotate(360deg); } }
 """
 st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
 
@@ -98,7 +104,7 @@ sp = sa.Table("session_players", md, C("id", sa.Integer, primary_key=True),
 sa.Index("ix_session_players_player_id", sp.c.player_id)
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)  # no "Running get_engine()" message for visitors
 def get_engine():
     url = sa.engine.make_url(secret("DATABASE_URL"))
     pg = url.get_backend_name() == "postgresql"
@@ -125,7 +131,20 @@ if not secret("DATABASE_URL"):
     st.error("DATABASE_URL is not configured, so data would not be saved. "
              "Add it to the app's Secrets (cloud) or .streamlit/secrets.toml (local).")
     st.stop()
+
+
+@st.cache_resource(show_spinner=False)
+def boot_state():
+    return {"ready": False}  # shared by all visitors; True once the database connection is set up
+
+
+loading = st.empty()
+if not boot_state()["ready"]:  # only the first load after the app starts or wakes up, not every click
+    loading.markdown(f'<div class="nm-loading"><div class="nm-spin"></div><p>Loading {CLUB_NAME}…</p></div>',
+                     unsafe_allow_html=True)
 eng = get_engine()
+boot_state()["ready"] = True
+loading.empty()
 
 
 @st.cache_data(ttl=600, show_spinner=False)
