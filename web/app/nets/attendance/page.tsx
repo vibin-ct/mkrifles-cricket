@@ -1,0 +1,113 @@
+import Link from "next/link";
+import AttendanceEditor from "@/components/AttendanceEditor";
+import QuerySelect from "@/components/QuerySelect";
+import Shell from "@/components/Shell";
+import { Lock, Pencil } from "@/components/Icons";
+import { Empty, Pill } from "@/components/ui";
+import { requireArea } from "@/lib/auth";
+import { q } from "@/lib/db";
+import { allRows, getSessions, getTeams, pickTeam, summarise } from "@/lib/data";
+import { driveReady } from "@/lib/export";
+import { dayLabel, money } from "@/lib/format";
+
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const sp = await searchParams;
+  await requireArea("nets", "/nets/attendance");
+  const teams = await getTeams();
+  const team = pickTeam(teams, sp.team);
+  if (!team)
+    return (
+      <Shell section="nets" active="/nets/attendance">
+        <Empty>No teams yet. An admin can add one in Admin › Teams.</Empty>
+      </Shell>
+    );
+  const sessions = await getSessions(team.id);
+  const qs = `?team=${team.id}`;
+  const s = sessions.find((x) => String(x.id) === sp.s) ?? sessions[0];
+  if (!s)
+    return (
+      <Shell section="nets" active="/nets/attendance" qs={qs}>
+        <Empty>
+          No sessions yet. <Link className="font-semibold text-club underline" href={`/nets/session${qs}`}>Create one</Link>.
+        </Empty>
+      </Shell>
+    );
+
+  const edit = sp.edit === "1";
+  const [rows, all] = await Promise.all([
+    q(
+      `select sp.id, p.name, coalesce(sp.attended, false) as attended, coalesce(sp.paid, false) as paid,
+              coalesce(sp.amount_paid, 0)::float8 as amount, sp.paid_date::text as paid_date
+       from session_players sp join players p on p.id = sp.player_id where sp.session_id = $1 order by p.name`,
+      [s.id],
+    ),
+    allRows(team.id),
+  ]);
+  const card = summarise(s, all);
+  const locked = card.completed && !edit;
+
+  return (
+    <Shell section="nets" active="/nets/attendance" qs={qs}>
+      {teams.length > 1 && (
+        <QuerySelect name="team" label="Team" value={team.id} options={teams.map((t) => ({ value: t.id, label: t.name }))} reset={["s", "edit"]} />
+      )}
+      <section className="glass flex flex-col gap-2.5 px-4 py-3.5">
+        <div>
+          <label htmlFor="qs-s" className="text-[13px] font-semibold text-club-muted">Session</label>
+          <SessionPicker value={s.id} options={sessions.map((x) => ({ value: x.id, label: `${dayLabel(x.session_date)}${x.venue ? ` · ${x.venue}` : ""}` }))} />
+          <div className="mt-1 text-[13px] text-club-muted">
+            Default fee <strong className="text-club">{money(s.fee)}</strong> · set when the session was created ·{" "}
+            <Link href={`/nets/session?id=${s.id}`} className="font-semibold text-club underline-offset-2 hover:underline">
+              Edit details
+            </Link>
+          </div>
+        </div>
+        <div>
+          {card.completed ? (
+            <Pill kind="paid">{locked ? "Completed · locked" : "Completed · editing"}</Pill>
+          ) : card.upcoming ? (
+            <Pill kind="blue">Upcoming</Pill>
+          ) : card.owed ? (
+            <Pill kind="due">{`${card.owed} still to pay`}</Pill>
+          ) : (
+            <Pill kind="grey">Attendance not marked</Pill>
+          )}
+        </div>
+      </section>
+
+      {rows.length === 0 ? (
+        <Empty>No players selected for this session. Use Edit details to add them.</Empty>
+      ) : (
+        <>
+          {locked && (
+            <div className="glass flex items-center gap-3 px-4 py-3">
+              <Lock className="h-5 w-5 shrink-0 text-club" />
+              <p className="flex-1 text-[15px]">Everyone who came has paid, so this session is locked.</p>
+              <Link href={`/nets/attendance?team=${team.id}&s=${s.id}&edit=1`} className="btn-ghost min-h-[40px] px-3 text-[15px]">
+                <Pencil className="h-4 w-4" /> Edit
+              </Link>
+            </div>
+          )}
+          <AttendanceEditor
+            key={`${s.id}-${locked}`}
+            sid={s.id}
+            fee={s.fee}
+            date={s.session_date}
+            rows={rows as never}
+            locked={locked}
+            driveReady={driveReady()}
+            returnTo={`/nets/attendance?team=${team.id}&s=${s.id}`}
+          />
+        </>
+      )}
+    </Shell>
+  );
+}
+
+function SessionPicker({ value, options }: { value: number; options: { value: number; label: string }[] }) {
+  return (
+    <div className="[&_label]:sr-only [&_select]:mt-1 [&_select]:h-auto [&_select]:border-0 [&_select]:bg-transparent [&_select]:p-0 [&_select]:text-base [&_select]:font-bold">
+      <QuerySelect name="s" label="Session" value={value} options={options} reset={["edit"]} />
+    </div>
+  );
+}

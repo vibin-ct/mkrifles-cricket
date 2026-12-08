@@ -1,0 +1,50 @@
+import "server-only";
+import fs from "node:fs";
+import path from "node:path";
+import postgres from "postgres";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type Row = Record<string, any>;
+export type Q = (text: string, params?: unknown[]) => Promise<Row[]>;
+type DB = { query: Q; tx: <T>(fn: (q: Q) => Promise<T>) => Promise<T> };
+
+/**
+ * One small interface over two databases:
+ * - production: Supabase Postgres (the same database the Streamlit app uses), via postgres.js
+ * - local demo: PGlite, a Postgres that runs inside Node, when DATABASE_URL starts with "pglite:"
+ * Always select dates as ::text and counts as ::int, so both return the same plain values.
+ */
+async function make(): Promise<DB> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set");
+  if (url.startsWith("pglite:")) {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const pg = new PGlite(url.slice("pglite:".length) || undefined);
+    await pg.waitReady;
+    await pg.exec(fs.readFileSync(path.join(process.cwd(), "lib", "schema.sql"), "utf8"));
+    const wrap = (c: any): Q => async (t, p = []) => (await c.query(t, p)).rows as Row[];
+    return { query: wrap(pg), tx: (fn) => pg.transaction((t: any) => fn(wrap(t))) as any };
+  }
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+  // prepare:false works with Supabase's transaction pooler; small pool for serverless.
+  const sql = postgres(url, { ssl: local ? false : "require", prepare: false, max: 3, idle_timeout: 20 });
+  const wrap = (c: any): Q => async (t, p = []) => Array.from(await c.unsafe(t, p as any[])) as Row[];
+  return { query: wrap(sql), tx: (fn) => sql.begin((t: any) => fn(wrap(t))) as any };
+}
+
+const g = globalThis as unknown as { __nmdb?: Promise<DB> };
+function db(): Promise<DB> {
+  g.__nmdb ??= make().catch((e) => {
+    g.__nmdb = undefined;
+    throw e;
+  });
+  return g.__nmdb;
+}
+
+export async function q(text: string, params: unknown[] = []): Promise<Row[]> {
+  return (await db()).query(text, params);
+}
+
+export async function tx<T>(fn: (q: Q) => Promise<T>): Promise<T> {
+  return (await db()).tx(fn);
+}

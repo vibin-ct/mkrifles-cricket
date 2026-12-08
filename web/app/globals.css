@@ -1,0 +1,131 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background: #eef4ef;
+  color: #10231a;
+}
+
+/* iOS text: San Francisco (the phone's own font) at Apple's standard 17px body size.
+   No downloaded web font, so nothing to load and it looks exactly like a built-in app. */
+html {
+  font-family: theme("fontFamily.sans");
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+body {
+  font-size: 17px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+/* Soft colour background behind the glass. Radial gradients cost far less than blurred elements. */
+.app-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(34rem 26rem at -12% -8%, rgba(127, 211, 164, 0.6), transparent 62%),
+    radial-gradient(30rem 24rem at 112% 30%, rgba(255, 185, 143, 0.5), transparent 62%),
+    radial-gradient(34rem 26rem at -6% 78%, rgba(168, 216, 200, 0.6), transparent 62%),
+    radial-gradient(22rem 18rem at 105% 96%, rgba(242, 167, 160, 0.4), transparent 62%), #eef4ef;
+}
+
+@layer components {
+  .glass {
+    @apply rounded-[20px] border border-white/80 bg-white/60 shadow-glass;
+    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+  }
+  .pill {
+    @apply inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold;
+  }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[14px] px-4 text-[17px] font-semibold transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:active:scale-100;
+  }
+  .btn-primary {
+    @apply btn bg-club text-white shadow-sm hover:bg-club-dark;
+  }
+  .btn-ghost {
+    @apply btn border border-club/20 bg-white/75 text-club hover:bg-white;
+  }
+  .field {
+    @apply h-[46px] w-full rounded-xl border border-club/15 bg-white/85 px-3 text-[17px] text-club-ink outline-none transition focus:border-club/50 focus:ring-2 focus:ring-club/15;
+  }
+  .label {
+    @apply mb-1.5 ml-0.5 block text-[13px] font-medium text-club-muted;
+  }
+  .h2 {
+    @apply text-[20px] font-semibold tracking-[-0.015em];
+  }
+}
+
+/* Motion: short, transform/opacity only, and off for people who ask for reduced motion. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@keyframes flash {
+  from {
+    background-color: rgba(127, 211, 164, 0.45);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.animate-rise {
+  animation: rise 0.22s ease-out both;
+}
+.animate-toast {
+  animation: toast-in 0.25s ease-out both;
+}
+.animate-flash {
+  animation: flash 0.6s ease-out;
+}
+.stagger > * {
+  animation: rise 0.22s ease-out both;
+}
+.stagger > *:nth-child(2) { animation-delay: 30ms; }
+.stagger > *:nth-child(3) { animation-delay: 60ms; }
+.stagger > *:nth-child(4) { animation-delay: 90ms; }
+.stagger > *:nth-child(5) { animation-delay: 120ms; }
+.stagger > *:nth-child(n + 6) { animation-delay: 150ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Room for the iPhone home indicator under the tab bar. */
+.safe-bottom {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}

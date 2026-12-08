@@ -1,0 +1,42 @@
+type P = { className?: string; title?: string };
+const base = (title?: string) =>
+  title ? { role: "img", "aria-label": title } : { "aria-hidden": true as const };
+
+const S = ({ className = "h-5 w-5", title, children, w = 1.8 }: P & { children: React.ReactNode; w?: number }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" className={className} {...base(title)}>
+    {children}
+  </svg>
+);
+
+export const Calendar = (p: P) => (<S {...p}><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M8 3v4M16 3v4M3 10h18" /></S>);
+export const Users = (p: P) => (<S {...p}><path d="M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1" /><circle cx="9.5" cy="8" r="3.5" /><path d="M21 20v-1a4 4 0 0 0-3-3.9M15.5 4.6a3.5 3.5 0 0 1 0 6.8" /></S>);
+export const Lock = (p: P) => (<S {...p}><rect x="5" y="11" width="14" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></S>);
+export const Pencil = (p: P) => (<S {...p}><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></S>);
+export const Chevron = (p: P) => (<S {...p} w={2}><path d="M9 6l6 6-6 6" /></S>);
+export const Back = (p: P) => (<S {...p} w={2}><path d="M15 6l-6 6 6 6" /></S>);
+export const Plus = (p: P) => (<S {...p} w={2}><path d="M12 5v14M5 12h14" /></S>);
+export const Check = (p: P) => (<S {...p} w={3}><path d="M5 12.5l4.5 4.5L19 7" /></S>);
+export const Download = (p: P) => (<S {...p}><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></S>);
+export const Cloud = (p: P) => (<S {...p}><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" /><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5" /></S>);
+export const Trash = (p: P) => (<S {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></S>);
+export const DoubleCheck = (p: P) => (<S {...p} w={2.2}><path d="M3 12.5l4 4L15 8.5M10 16.5l1 1L21 7" /></S>);
+export const Bat = ({ className = "h-4 w-4", title, color = "#14532D" }: P & { color?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={className} {...base(title)}>
+    <path d="M13 4.5l6.5 6.5-8 8a2 2 0 0 1-2.8 0l-3.7-3.7a2 2 0 0 1 0-2.8z" /><path d="M5.5 18.5L3 21" />
+  </svg>
+);
+export const Ball = ({ className = "h-4 w-4", title, color = "#B3261E" }: P & { color?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" className={className} {...base(title)}>
+    <circle cx="12" cy="12" r="8" /><path d="M8.5 5.2c1.8 2 1.8 11.6 0 13.6M15.5 5.2c-1.8 2-1.8 11.6 0 13.6" />
+  </svg>
+);
+
+export function RoleIcons({ role, className }: { role: string; className?: string }) {
+  if (!role) return null;
+  return (
+    <span className="inline-flex items-center gap-0.5" title={role === "both" ? "All-rounder" : role === "bat" ? "Batter" : "Bowler"}>
+      {role !== "ball" && <Bat className={`h-4 w-4 shrink-0 ${className ?? ""}`} />}
+      {role !== "bat" && <Ball className={`h-4 w-4 shrink-0 ${className ?? ""}`} />}
+    </span>
+  );
+}
