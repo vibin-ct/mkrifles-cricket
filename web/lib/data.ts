@@ -1,3 +1,4 @@
+import { cache } from "react";
 import "server-only";
 import { q } from "./db";
 import { calc, owes, today, type CalcRow, type RawRow } from "./rules";
@@ -6,9 +7,8 @@ export type Team = { id: number; name: string };
 export type Player = { id: number; team_id: number; name: string; contact: string; active: boolean; role: string };
 export type Tournament = { id: number; name: string; season: string; active: boolean };
 
-export async function getTeams(): Promise<Team[]> {
-  return (await q("select id, name from teams order by name")) as Team[];
-}
+/** Read once per page view, however many components ask. */
+export const getTeams = cache(async (): Promise<Team[]> => (await q("select id, name from teams order by name")) as Team[]);
 
 /** The team from ?team=, else the first team. */
 export function pickTeam(teams: Team[], param?: string): Team | undefined {

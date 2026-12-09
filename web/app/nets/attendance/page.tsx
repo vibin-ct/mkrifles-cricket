@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { deleteSession } from "@/app/actions";
+import ConfirmSubmit from "@/components/ConfirmSubmit";
 import AttendanceEditor from "@/components/AttendanceEditor";
 import QuerySelect from "@/components/QuerySelect";
 import Shell from "@/components/Shell";
-import { Lock, Pencil } from "@/components/Icons";
+import { Lock, Pencil, Trash } from "@/components/Icons";
 import { Empty, Pill } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -100,6 +102,19 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           />
         </>
       )}
+
+      <form action={deleteSession} className="flex justify-center">
+        <input type="hidden" name="id" value={s.id} />
+        <input type="hidden" name="team" value={team.id} />
+        <ConfirmSubmit
+          message={`Delete the session on ${dayLabel(s.session_date)}${s.venue ? ` at ${s.venue}` : ""}?
+
+Its attendance and payment records are deleted too. This can't be undone.`}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-[15px] font-semibold text-club-red transition hover:bg-club-red/10 active:scale-[.97]"
+        >
+          <Trash className="h-[18px] w-[18px]" /> Delete this session
+        </ConfirmSubmit>
+      </form>
     </Shell>
   );
 }

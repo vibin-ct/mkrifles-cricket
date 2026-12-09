@@ -77,8 +77,8 @@ export default function AttendanceEditor({
         );
         setHint("");
         toast(r.changed ? `Saved ${r.changed} ${r.changed === 1 ? "change" : "changes"}` : "No changes to save");
-        router.replace(returnTo, { scroll: false });
-        router.refresh();
+        // The save already sends back the updated page; only change the address when leaving edit mode.
+        if (location.pathname + location.search !== returnTo) router.replace(returnTo, { scroll: false });
       } catch {
         toast("Couldn't save. Check your connection and try again.", true);
       }

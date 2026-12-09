@@ -102,20 +102,33 @@ export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: 
   }
 }
 
+export async function deleteSession(f: FormData) {
+  await assertArea("nets");
+  const id = Number(s(f, "id"));
+  await tx(async (t) => {
+    await t("delete from session_players where session_id = $1", [id]);
+    await t("delete from sessions where id = $1", [id]);
+  });
+  done();
+  redirect(withMsg(`/nets?team=${s(f, "team")}`, "msg", "Session deleted"));
+}
+
 export type AttRow = { id: number; attended: boolean; paid: boolean; amount: number | null; paid_date: string | null };
 
 /** Save attendance. Paid with no amount = the session fee. Only changed rows are written, in one statement. */
 export async function saveAttendance(sid: number, rows: AttRow[]): Promise<{ ok: boolean; changed: number }> {
   await assertArea("nets");
-  const fee = Number((await q("select coalesce(fee, 0)::float8 as fee from sessions where id = $1", [sid]))[0]?.fee ?? 0);
-  const cur = new Map(
-    (await q(
+  const [feeRow, curRows] = await Promise.all([
+    q("select coalesce(fee, 0)::float8 as fee from sessions where id = $1", [sid]),
+    q(
       `select id, coalesce(attended, false) as attended, coalesce(paid, false) as paid,
               coalesce(amount_paid, 0)::float8 as amount_paid, paid_date::text as paid_date
        from session_players where session_id = $1`,
       [sid],
-    )).map((r) => [r.id as number, r]),
-  );
+    ),
+  ]);
+  const fee = Number(feeRow[0]?.fee ?? 0);
+  const cur = new Map(curRows.map((r) => [r.id as number, r]));
   const now = today();
   const upd: { id: number; att: boolean; paid: boolean; amt: number; pdt: string | null }[] = [];
   for (const r of rows) {

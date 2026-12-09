@@ -80,29 +80,38 @@ export default async function AdminPage() {
             </form>
           }
         />
-        {teams.map((t) => (
-          <Row
-            key={t.id}
-            title={t.name}
-            right={<span className="whitespace-nowrap text-[15px] text-club-muted">{perTeam.get(t.id) ?? 0} players</span>}
-            editLabel={`Edit ${t.name}`}
-            edit={
-              <div className="flex flex-col gap-2">
+        {teams.map((t) => {
+          const n = perTeam.get(t.id) ?? 0;
+          return (
+            <Row
+              key={t.id}
+              title={t.name}
+              right={<span className="whitespace-nowrap text-[15px] text-club-muted">{n} players</span>}
+              editLabel={`Edit ${t.name}`}
+              extra={
+                <form action={deleteTeam}>
+                  <input type="hidden" name="id" value={t.id} />
+                  <ConfirmSubmit
+                    message={`Remove the team "${t.name}"?
+
+A team can only be removed when it has no players, sessions or match days. Move or remove those first.`}
+                    label={`Remove ${t.name}`}
+                    className={iconBtn + " hover:bg-club-red/10 hover:text-club-red"}
+                  >
+                    <Trash className="h-[19px] w-[19px]" />
+                  </ConfirmSubmit>
+                </form>
+              }
+              edit={
                 <form action={renameTeam} className="flex gap-2">
                   <input type="hidden" name="id" value={t.id} />
                   <input name="name" required defaultValue={t.name} aria-label="Team name" className="field flex-1" />
                   <button className="btn-primary">Save</button>
                 </form>
-                <form action={deleteTeam} className="self-end">
-                  <input type="hidden" name="id" value={t.id} />
-                  <ConfirmSubmit message={`Remove ${t.name}? Only possible when it has no players, sessions or match days.`} className={delBtn}>
-                    Remove team
-                  </ConfirmSubmit>
-                </form>
-              </div>
-            }
-          />
-        ))}
+              }
+            />
+          );
+        })}
       </section>
 
       {/* ---------- Add player ---------- */}

@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { q, tx } from "./db";
@@ -31,7 +32,7 @@ export function recoveryOk(pw: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-export async function getSettings(): Promise<Record<string, string>> {
+async function loadSettings(): Promise<Record<string, string>> {
   let rows = await q("select name, value from settings");
   if (!rows.length) {
     // Fresh database: take the starting passwords from the environment.
@@ -52,6 +53,9 @@ export async function getSettings(): Promise<Record<string, string>> {
   }
   return Object.fromEntries(rows.map((r) => [r.name, r.value ?? ""]));
 }
+
+/** Settings, read once per page view (the lock checks ask for them several times). */
+export const getSettings = cache(loadSettings);
 
 export async function setSetting(name: string, value: string) {
   await tx(async (t) => {

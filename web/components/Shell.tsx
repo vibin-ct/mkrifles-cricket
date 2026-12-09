@@ -36,7 +36,7 @@ export default function Shell({
         <Image src="/icons/logo.png" alt="MK Rifles Cricket Club" width={44} height={42} className="h-11 w-11 object-contain" priority />
         <div className="flex-1">
           <div className="text-[13px] font-semibold uppercase tracking-wider text-club-muted">{EYEBROW[section]}</div>
-          <h1 className="text-[34px] font-bold leading-[1.1] tracking-[-0.02em]">{TITLE[section]}</h1>
+          <h1 className="text-[34px] font-bold leading-[1.2]">{TITLE[section]}</h1>
         </div>
       </header>
 
@@ -60,10 +60,10 @@ export default function Shell({
         </nav>
       )}
 
-      <main className="animate-rise flex flex-col gap-4">{children}</main>
+      <main className="flex flex-col gap-4">{children}</main>
 
       <nav
-        className="glass safe-bottom fixed inset-x-3 bottom-0 z-40 mx-auto mb-3 flex max-w-[536px] gap-1 rounded-3xl p-1.5 pb-1.5"
+        className="glass-bar safe-bottom fixed inset-x-3 bottom-0 z-40 mx-auto mb-3 flex max-w-[536px] gap-1 rounded-3xl p-1.5 pb-1.5"
         aria-label="Main"
       >
         <Tab href="/nets" on={section === "nets"} label="Nets" icon={<Calendar className="h-[22px] w-[22px]" />} />

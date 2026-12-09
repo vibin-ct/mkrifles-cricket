@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { saveXI } from "@/app/actions";
 import { shortDate } from "@/lib/format";
 import { Check } from "./Icons";
@@ -11,7 +10,6 @@ import { toast } from "./Flash";
 export type XIRow = { id: number; name: string; role: string; played: number; last: string | null };
 
 export default function PickXI({ mid, rows, chosen }: { mid: number; rows: XIRow[]; chosen: number[] }) {
-  const router = useRouter();
   const [sel, setSel] = useState(() => new Set(chosen));
   const [pending, start] = useTransition();
   const dirty = useMemo(() => sel.size !== chosen.length || chosen.some((c) => !sel.has(c)), [sel, chosen]);
@@ -29,8 +27,7 @@ export default function PickXI({ mid, rows, chosen }: { mid: number; rows: XIRow
     start(async () => {
       try {
         await saveXI(mid, [...sel]);
-        toast(`Saved · ${n} picked`);
-        router.refresh();
+        toast(`Saved · ${n} picked`); // the save already sends back the updated page
       } catch {
         toast("Couldn't save. Try again.", true);
       }

@@ -35,7 +35,7 @@ export default async function SessionEditPage({ searchParams }: { searchParams: 
         </Link>
         <div>
           <div className="text-[13px] font-semibold text-club-muted">{team.name}</div>
-          <h2 className="text-[22px] font-bold tracking-tight">{existing ? "Edit session" : "New session"}</h2>
+          <h2 className="text-[22px] font-bold">{existing ? "Edit session" : "New session"}</h2>
         </div>
       </div>
       <SessionForm
