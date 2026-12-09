@@ -4,6 +4,9 @@ import Flash from "@/components/Flash";
 import SwRegister from "@/components/SwRegister";
 import "./globals.css";
 
+// Every screen shows live club data, so build each page when it is opened, never at deploy time.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "MK Rifles CC",
   description: "Nets sessions, payments and team selection for MK Rifles Cricket Club.",
