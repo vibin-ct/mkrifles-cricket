@@ -14,9 +14,22 @@ type DB = { query: Q; tx: <T>(fn: (q: Q) => Promise<T>) => Promise<T> };
  * - local demo: PGlite, a Postgres that runs inside Node, when DATABASE_URL starts with "pglite:"
  * Always select dates as ::text and counts as ::int, so both return the same plain values.
  */
+/**
+ * Accept the same connection string the Streamlit app uses. SQLAlchemy writes it as
+ * "postgresql+psycopg2://…?sslmode=require"; postgres.js wants plain "postgresql://…" and
+ * gets SSL from its own option, so drop the driver name and the sslmode parameter.
+ */
+export function normaliseUrl(raw: string): string {
+  let u = raw.trim().replace(/^["']|["']$/g, "");
+  u = u.replace(/^postgres(?:ql)?\+[a-z0-9_]+:\/\//i, "postgresql://");
+  u = u.replace(/([?&])sslmode=[^&]*(&|$)/i, (_m, a: string, b: string) => (b ? a : "")).replace(/[?&]$/, "");
+  return u;
+}
+
 async function make(): Promise<DB> {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
+  const raw = process.env.DATABASE_URL;
+  if (!raw) throw new Error("DATABASE_URL is not set");
+  const url = raw.startsWith("pglite:") ? raw : normaliseUrl(raw);
   if (url.startsWith("pglite:")) {
     const { PGlite } = await import("@electric-sql/pglite");
     const pg = new PGlite(url.slice("pglite:".length) || undefined);
