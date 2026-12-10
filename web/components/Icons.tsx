@@ -11,6 +11,7 @@ const S = ({ className = "h-5 w-5", title, children, w = 1.8 }: P & { children: 
 export const Calendar = (p: P) => (<S {...p}><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M8 3v4M16 3v4M3 10h18" /></S>);
 export const Users = (p: P) => (<S {...p}><path d="M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1" /><circle cx="9.5" cy="8" r="3.5" /><path d="M21 20v-1a4 4 0 0 0-3-3.9M15.5 4.6a3.5 3.5 0 0 1 0 6.8" /></S>);
 export const Lock = (p: P) => (<S {...p}><rect x="5" y="11" width="14" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></S>);
+export const Unlock = (p: P) => (<S {...p}><rect x="5" y="11" width="14" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 7.6-1.7" /></S>);
 export const Pencil = (p: P) => (<S {...p}><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></S>);
 export const Chevron = (p: P) => (<S {...p} w={2}><path d="M9 6l6 6-6 6" /></S>);
 export const Back = (p: P) => (<S {...p} w={2}><path d="M15 6l-6 6 6 6" /></S>);

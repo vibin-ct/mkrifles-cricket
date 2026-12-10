@@ -11,13 +11,14 @@ import {
   renameClub,
   renameTeam,
   setLock,
+  setTeamLock,
   updatePlayer,
   updateTournament,
 } from "@/app/actions";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import ScrollToSection from "@/components/ScrollToSection";
 import Shell from "@/components/Shell";
-import { Ball, Bat, Pencil, Plus, Trash } from "@/components/Icons";
+import { Ball, Bat, Lock, Pencil, Plus, Trash, Unlock } from "@/components/Icons";
 import { Pill } from "@/components/ui";
 import { getSettings, lockOn, requireArea } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -47,6 +48,7 @@ export default async function AdminPage() {
     q("select team_id, count(*)::int as n from players where coalesce(active, true) group by team_id"),
   ]);
   const perTeam = new Map(counts.map((r) => [r.team_id as number, r.n as number]));
+  const unlocked = new Set((cfg.teams_unlocked ?? "").split(",").filter(Boolean).map(Number)); // teams allowed to be removed
   const active = players.filter((p) => p.active).length;
 
   return (
@@ -98,25 +100,50 @@ It's only the club's name: no teams, players or history are deleted.`}
         )}
         {teams.map((t) => {
           const n = perTeam.get(t.id) ?? 0;
+          const open = unlocked.has(t.id);
           return (
             <Row
               key={t.id}
               title={t.name}
               right={<span className="whitespace-nowrap text-[15px] text-club-muted">{n} players</span>}
               editLabel={`Edit ${t.name}`}
+              wideExtra={open}
               extra={
-                <form action={deleteTeam}>
-                  <input type="hidden" name="id" value={t.id} />
-                  <ConfirmSubmit
-                    message={`Remove the team "${t.name}"?
+                <div className="flex items-center">
+                  {open && (
+                    <form action={deleteTeam}>
+                      <input type="hidden" name="id" value={t.id} />
+                      <ConfirmSubmit
+                        message={`Remove the team "${t.name}"?
 
 A team can only be removed when it has no players, sessions or match days. Move or remove those first.`}
-                    label={`Remove ${t.name}`}
-                    className={iconBtn + " hover:bg-club-red/10 hover:text-club-red"}
-                  >
-                    <Trash className="h-[19px] w-[19px]" />
-                  </ConfirmSubmit>
-                </form>
+                        label={`Remove ${t.name}`}
+                        className={iconBtn + " text-club-red hover:bg-club-red/10"}
+                      >
+                        <Trash className="h-[19px] w-[19px]" />
+                      </ConfirmSubmit>
+                    </form>
+                  )}
+                  <form action={setTeamLock}>
+                    <input type="hidden" name="id" value={t.id} />
+                    <input type="hidden" name="lock" value={open ? "1" : "0"} />
+                    {open ? (
+                      <button aria-label={`Lock ${t.name}`} title="Lock again" className={iconBtn + " text-club-red hover:bg-club/5"}>
+                        <Unlock className="h-[19px] w-[19px]" />
+                      </button>
+                    ) : (
+                      <ConfirmSubmit
+                        message={`Unlock "${t.name}" so it can be removed?
+
+Teams stay locked so they can't be deleted by mistake.`}
+                        label={`Unlock ${t.name} to remove it`}
+                        className={iconBtn + " hover:bg-club/5"}
+                      >
+                        <Lock className="h-[19px] w-[19px]" />
+                      </ConfirmSubmit>
+                    )}
+                  </form>
+                </div>
               }
               edit={
                 <form action={renameTeam} className="flex gap-2">
@@ -273,6 +300,7 @@ function Row({
   edit,
   editLabel,
   extra,
+  wideExtra = false,
   muted = false,
 }: {
   title: React.ReactNode;
@@ -281,12 +309,13 @@ function Row({
   edit: React.ReactNode;
   editLabel: string;
   extra?: React.ReactNode;
+  wideExtra?: boolean; // two buttons on the right instead of one
   muted?: boolean;
 }) {
   return (
     <div className="relative border-t border-club/10">
       <details className="group">
-        <summary className={`flex min-h-[56px] cursor-pointer list-none items-center gap-2.5 pl-4 ${extra ? "pr-[52px]" : "pr-1.5"} [&::-webkit-details-marker]:hidden`}>
+        <summary className={`flex min-h-[56px] cursor-pointer list-none items-center gap-2.5 pl-4 ${extra ? (wideExtra ? "pr-[92px]" : "pr-[52px]") : "pr-1.5"} [&::-webkit-details-marker]:hidden`}>
           <span className={`min-w-0 flex-1 py-2 ${muted ? "opacity-60" : ""}`}>
             <span className="block truncate text-[17px] font-semibold">{title}</span>
             {sub && <span className="block truncate text-[13px] text-club-muted">{sub}</span>}

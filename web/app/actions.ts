@@ -296,9 +296,27 @@ export async function renameTeam(f: FormData) {
   redirect(withMsg(ADMIN("teams"), "msg", "Team renamed"));
 }
 
+/* Teams are locked against deletion by default. An admin unlocks one first; the ids of unlocked
+   teams are kept in the "teams_unlocked" setting, so new teams start locked too. */
+const unlockedTeams = (cfg: Record<string, string>) => new Set((cfg.teams_unlocked ?? "").split(",").filter(Boolean).map(Number));
+
+export async function setTeamLock(f: FormData) {
+  await assertArea("admin");
+  const id = Number(s(f, "id"));
+  const lock = s(f, "lock") === "1";
+  const ids = unlockedTeams(await getSettings());
+  if (lock) ids.delete(id);
+  else ids.add(id);
+  await setSetting("teams_unlocked", [...ids].join(","));
+  done();
+  redirect(withMsg(ADMIN("teams"), "msg", lock ? "Team locked" : "Team unlocked. It can now be removed."));
+}
+
 export async function deleteTeam(f: FormData) {
   await assertArea("admin");
   const id = Number(s(f, "id"));
+  const unlocked = unlockedTeams(await getSettings());
+  if (!unlocked.has(id)) redirect(withMsg(ADMIN("teams"), "err", "This team is locked. Unlock it first to remove it."));
   const used = await q(
     `select (select count(*) from players where team_id = $1)::int + (select count(*) from sessions where team_id = $1)::int
             + (select count(*) from matches where team_id = $1)::int as n`,
@@ -306,6 +324,8 @@ export async function deleteTeam(f: FormData) {
   );
   if (used[0].n > 0) redirect(withMsg(ADMIN("teams"), "err", "This team has players, sessions or match days, so it can't be removed. Move or remove its players first."));
   await q("delete from teams where id = $1", [id]);
+  unlocked.delete(id);
+  await setSetting("teams_unlocked", [...unlocked].join(","));
   done();
   redirect(withMsg(ADMIN("teams"), "msg", "Team removed"));
 }
