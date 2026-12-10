@@ -29,6 +29,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // suppressHydrationWarning: the launch-screen script may add a class to <html> before React loads.
     <html lang="en-GB" suppressHydrationWarning>
       <head>
+        {/* Older iOS versions still look for this tag to open the home-screen icon as an app. */}
+        <meta name="apple-mobile-web-app-capable" content="yes" />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
       </head>
       <body className="min-h-dvh font-sans antialiased">
