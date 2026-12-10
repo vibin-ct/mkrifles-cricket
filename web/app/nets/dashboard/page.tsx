@@ -13,6 +13,9 @@ const RANGES = [
   { value: "all", label: "All time" },
 ];
 const THR = 60; // flag attendance below this %
+/** Attendance colour: under 30% red, 30–59% orange, 60% and over green. */
+const attTone = (pct: number) => (pct < 30 ? "red" : pct < THR ? "orange" : "green");
+const ATT_TEXT = { red: "text-[#B42318]", orange: "text-[#B54708]", green: "text-club" } as const;
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
@@ -136,10 +139,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <div className="mb-1 flex justify-between text-[15px]">
                 <span className="truncate font-semibold">{label(g)}</span>
                 <span className="shrink-0 tabular-nums text-club-muted">
-                  {g.attended}/{g.total} · {g.pct}%
+                  {g.attended}/{g.total} · <strong className={`font-semibold ${ATT_TEXT[attTone(g.pct)]}`}>{g.pct}%</strong>
                 </span>
               </div>
-              <Bar pct={g.pct} tone={g.pct < THR ? "amber" : "green"} />
+              <Bar pct={g.pct} tone={attTone(g.pct)} />
             </div>
           ))}
         </section>

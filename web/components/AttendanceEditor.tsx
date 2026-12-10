@@ -2,10 +2,10 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveAttendance } from "@/app/actions";
+import { addSessionPlayers, saveAttendance } from "@/app/actions";
 import { money } from "@/lib/format";
 import { ABSENT, ABSENT_PAID, calc, owes, PAID, PART, PENDING, STATUS_ORDER, UPCOMING, NO_FEE } from "@/lib/rules";
-import { Check, Cloud, Download, DoubleCheck } from "./Icons";
+import { Check, Cloud, Download, DoubleCheck, Plus } from "./Icons";
 import { saveFailed } from "@/lib/version";
 import { toast } from "./Flash";
 import { Metric, Pill } from "./ui";
@@ -20,6 +20,7 @@ export default function AttendanceEditor({
   fee,
   date,
   rows: initial,
+  others = [],
   locked,
   driveReady,
   returnTo,
@@ -28,6 +29,7 @@ export default function AttendanceEditor({
   fee: number;
   date: string;
   rows: EditRow[];
+  others?: { id: number; name: string; team: string }[];
   locked: boolean;
   driveReady: boolean;
   returnTo: string;
@@ -35,6 +37,14 @@ export default function AttendanceEditor({
   const router = useRouter();
   const start0 = () => initial.map((r) => ({ ...r, amount: r.amount > 0 ? r.amount.toFixed(2) : "" }));
   const [rows, setRows] = useState<R[]>(start0);
+  // What's saved in the database, to tell whether there are unsaved changes.
+  const [base, setBase] = useState<R[]>(start0);
+  // "Add a player who came": club players (any team) not in this session.
+  const [pool, setPool] = useState(others);
+  const [addOpen, setAddOpen] = useState(false);
+  const [pick, setPick] = useState<Set<number>>(new Set());
+  const [find, setFind] = useState("");
+  const [adding, startAdd] = useTransition();
   const [hint, setHint] = useState("");
   const [pending, start] = useTransition();
   const [drive, setDrive] = useState<"idle" | "busy">("idle");
@@ -53,7 +63,53 @@ export default function AttendanceEditor({
       ),
     [rows, fee, sid, date],
   );
-  const dirty = useMemo(() => JSON.stringify(rows) !== JSON.stringify(start0()), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = useMemo(() => JSON.stringify(rows) !== JSON.stringify(base), [rows, base]);
+
+  const byName = (a: R, b: R) => a.name.localeCompare(b.name);
+  const addCount = pick.size;
+  // Type-ahead: names starting with what's typed come first, then names containing it. Up to 6.
+  const term = find.trim().toLowerCase();
+  const matches = term
+    ? pool
+        .filter((p) => !pick.has(p.id) && p.name.toLowerCase().includes(term))
+        .sort((a, b) => {
+          const sa = a.name.toLowerCase().split(" ").some((w) => w.startsWith(term)) ? 0 : 1;
+          const sb = b.name.toLowerCase().split(" ").some((w) => w.startsWith(term)) ? 0 : 1;
+          return sa - sb || a.name.localeCompare(b.name);
+        })
+        .slice(0, 6)
+    : [];
+  const picked = pool.filter((p) => pick.has(p.id));
+  const searchRef = useRef<HTMLInputElement>(null);
+  const choose = (id: number) => {
+    setPick((s) => new Set(s).add(id));
+    setFind("");
+    searchRef.current?.focus();
+  };
+  const addPlayers = () =>
+    startAdd(async () => {
+      try {
+        const r = await addSessionPlayers(sid, [...pick]);
+        if (!r.ok || !r.rows) {
+          toast(r.error ?? "Couldn't add.", true);
+          return;
+        }
+        // Added players are already saved (ticked as came), so they go into the saved baseline too;
+        // any unsaved ticks on the other rows are kept.
+        const fresh: R[] = r.rows.map((x) => ({ id: x.id, name: x.name, attended: true, paid: false, amount: "", paid_date: null }));
+        setRows((rs) => [...rs, ...fresh].sort(byName));
+        setBase((bs) => [...bs, ...fresh].sort(byName));
+        const got = new Set(r.rows.map((x) => x.player_id));
+        setPool((ps) => ps.filter((p) => !got.has(p.id)));
+        setPick(new Set());
+        setFind("");
+        setAddOpen(false);
+        const names = fresh.map((x) => x.name).join(", ");
+        toast(`Added ${names}. Tick Paid when they pay, then Save.`);
+      } catch (e) {
+        toast(await saveFailed(e), true);
+      }
+    });
 
   const markAll = () => {
     const todo = rows.map((r, i) => (r.attended && !r.paid ? i : -1)).filter((i) => i >= 0);
@@ -77,6 +133,7 @@ export default function AttendanceEditor({
           rows.map((x) => ({ id: x.id, attended: x.attended, paid: x.paid, amount: x.amount === "" ? null : Number(x.amount), paid_date: x.paid_date })),
         );
         setHint("");
+        setBase(rows);
         toast(r.changed ? `Saved ${r.changed} ${r.changed === 1 ? "change" : "changes"}` : "No changes to save");
         // The save already sends back the updated page; only change the address when leaving edit mode.
         if (location.pathname + location.search !== returnTo) router.replace(returnTo, { scroll: false });
@@ -159,7 +216,86 @@ export default function AttendanceEditor({
             </div>
           );
         })}
+        {rows.length === 0 && (
+          <p className="border-t border-club/10 px-4 py-4 text-[15px] text-club-muted">No players in this session yet. Add the players who came below.</p>
+        )}
         {!locked && (
+          <div className="border-t border-club/10">
+            {!addOpen ? (
+              <button type="button" onClick={() => setAddOpen(true)} className="flex min-h-[52px] w-full items-center gap-2.5 px-4 text-[17px] font-semibold text-club active:bg-club/5">
+                <Plus className="h-5 w-5" /> Add a player who came
+              </button>
+            ) : (
+              <div className="flex flex-col gap-3 bg-club/[.03] px-4 py-3.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[17px] font-semibold">Add club players who came</h3>
+                  <button type="button" onClick={() => { setAddOpen(false); setPick(new Set()); setFind(""); }} className="min-h-[40px] px-2 text-[15px] font-semibold text-club-muted">Cancel</button>
+                </div>
+                {pool.length === 0 ? (
+                  <p className="text-[15px] text-club-muted">Every active club player is already in this session. New players are added in Admin › Players.</p>
+                ) : (
+                  <>
+                    {picked.length > 0 && (
+                      <div className="flex flex-wrap gap-2" aria-label="Players to add">
+                        {picked.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setPick((s) => { const x = new Set(s); x.delete(p.id); return x; })}
+                            aria-label={`Remove ${p.name}`}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-club pl-3.5 pr-2.5 text-[15px] font-medium text-white active:scale-95"
+                          >
+                            {p.name} <span aria-hidden className="text-[17px] leading-none opacity-80">×</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="relative">
+                      <input
+                        ref={searchRef}
+                        type="search"
+                        autoFocus
+                        autoComplete="off"
+                        enterKeyHint="search"
+                        value={find}
+                        onChange={(e) => setFind(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && matches[0]) {
+                            e.preventDefault();
+                            choose(matches[0].id);
+                          }
+                        }}
+                        placeholder="Type a player's name"
+                        aria-label="Search club players"
+                        role="combobox"
+                        aria-expanded={matches.length > 0}
+                        aria-controls="club-matches"
+                        className="field"
+                      />
+                      {term && (
+                        <ul id="club-matches" role="listbox" className="mt-1.5 overflow-hidden rounded-xl border border-club/15 bg-white shadow-glass">
+                          {matches.map((p) => (
+                            <li key={p.id} role="option" aria-selected={false}>
+                              <button type="button" onClick={() => choose(p.id)} className="flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-club/10 px-3.5 text-left last:border-0 active:bg-club/5">
+                                <span className="text-[17px]">{p.name}</span>
+                                <span className="shrink-0 text-[13px] text-club-muted">{p.team}</span>
+                              </button>
+                            </li>
+                          ))}
+                          {matches.length === 0 && <li className="px-3.5 py-3 text-[15px] text-club-muted">No club player matches “{find.trim()}”.</li>}
+                        </ul>
+                      )}
+                    </div>
+                  </>
+                )}
+                <button type="button" onClick={addPlayers} disabled={adding || addCount === 0} className="btn-primary">
+                  {adding ? "Adding…" : addCount ? `Add ${addCount} ${addCount === 1 ? "player" : "players"} as came` : "Pick players to add"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {!locked && rows.length > 0 && (
           <p className="border-t border-club/10 px-4 pb-3.5 pt-2.5 text-[13px] leading-relaxed text-club-muted">
             Leave Amount empty to use the default fee. Type a figure only for a part payment or a different amount.
           </p>

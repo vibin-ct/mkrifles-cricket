@@ -36,7 +36,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     );
 
   const edit = sp.edit === "1";
-  const [rows, all] = await Promise.all([
+  const [rows, all, others] = await Promise.all([
     q(
       `select sp.id, p.name, coalesce(sp.attended, false) as attended, coalesce(sp.paid, false) as paid,
               coalesce(sp.amount_paid, 0)::float8 as amount, sp.paid_date::text as paid_date
@@ -44,6 +44,13 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       [s.id],
     ),
     allRows(team.id),
+    // Every active club player not in this session yet, for "Add a player who came". This team first.
+    q(
+      `select p.id, p.name, t.name as team from players p join teams t on t.id = p.team_id
+       where p.active and not exists (select 1 from session_players sp where sp.session_id = $2 and sp.player_id = p.id)
+       order by (p.team_id = $1) desc, t.name, p.name`,
+      [team.id, s.id],
+    ),
   ]);
   const card = summarise(s, all);
   const locked = card.completed && !edit;
@@ -77,31 +84,26 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         </div>
       </section>
 
-      {rows.length === 0 ? (
-        <Empty>No players selected for this session. Use Edit details to add them.</Empty>
-      ) : (
-        <>
-          {locked && (
-            <div className="glass flex items-center gap-3 px-4 py-3">
-              <Lock className="h-5 w-5 shrink-0 text-club" />
-              <p className="flex-1 text-[15px]">Everyone who came has paid, so this session is locked.</p>
-              <Link href={`/nets/attendance?team=${team.id}&s=${s.id}&edit=1`} className="btn-ghost min-h-[40px] px-3 text-[15px]">
-                <Pencil className="h-4 w-4" /> Edit
-              </Link>
-            </div>
-          )}
-          <AttendanceEditor
-            key={`${s.id}-${locked}`}
-            sid={s.id}
-            fee={s.fee}
-            date={s.session_date}
-            rows={rows as never}
-            locked={locked}
-            driveReady={driveReady()}
-            returnTo={`/nets/attendance?team=${team.id}&s=${s.id}`}
-          />
-        </>
+      {locked && (
+        <div className="glass flex items-center gap-3 px-4 py-3">
+          <Lock className="h-5 w-5 shrink-0 text-club" />
+          <p className="flex-1 text-[15px]">Everyone who came has paid, so this session is locked.</p>
+          <Link href={`/nets/attendance?team=${team.id}&s=${s.id}&edit=1`} className="btn-ghost min-h-[40px] px-3 text-[15px]">
+            <Pencil className="h-4 w-4" /> Edit
+          </Link>
+        </div>
       )}
+      <AttendanceEditor
+        key={`${s.id}-${locked}`}
+        sid={s.id}
+        fee={s.fee}
+        date={s.session_date}
+        rows={rows as never}
+        others={others as never}
+        locked={locked}
+        driveReady={driveReady()}
+        returnTo={`/nets/attendance?team=${team.id}&s=${s.id}`}
+      />
 
       <form action={deleteSession} className="flex justify-center">
         <input type="hidden" name="id" value={s.id} />

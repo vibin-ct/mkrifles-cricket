@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Calendar, Lock, Users } from "./Icons";
+import Segmented from "./Segmented";
 
 type Section = "nets" | "team" | "admin";
 const SUB: Record<Section, { href: string; label: string }[]> = {
@@ -41,23 +42,7 @@ export default function Shell({
       </header>
 
       {SUB[section].length > 0 && (
-        <nav className="glass mb-4 flex gap-1 rounded-[14px] p-1" aria-label={`${TITLE[section]} sections`}>
-          {SUB[section].map((s) => {
-            const on = s.href === active;
-            return (
-              <Link
-                key={s.href}
-                href={s.href + qs}
-                aria-current={on ? "page" : undefined}
-                className={`flex h-9 flex-1 items-center justify-center rounded-[10px] text-[15px] font-semibold transition duration-150 ${
-                  on ? "bg-white text-club shadow-sm" : "text-[#3F5247] hover:bg-white/50"
-                }`}
-              >
-                {s.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <Segmented label={`${TITLE[section]} sections`} items={SUB[section].map((s) => ({ href: s.href + qs, label: s.label }))} />
       )}
 
       <main className="flex flex-col gap-4">{children}</main>
@@ -79,8 +64,8 @@ function Tab({ href, on, label, icon }: { href: string; on: boolean; label: stri
     <Link
       href={href}
       aria-current={on ? "page" : undefined}
-      className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold transition duration-150 active:scale-95 ${
-        on ? "bg-club/10 text-club" : "text-club-muted hover:bg-white/50"
+      className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-[22px] text-[10px] font-medium tracking-[0.1px] transition-colors duration-200 active:opacity-60 ${
+        on ? "bg-[rgba(118,118,128,0.12)] font-semibold text-club" : "text-[#8E8E93]"
       }`}
     >
       {icon}

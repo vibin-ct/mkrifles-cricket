@@ -46,11 +46,13 @@ export function DateBlock({ mon, day, muted = false }: { mon: string; day: strin
   );
 }
 
-export function Bar({ pct, tone = "green" }: { pct: number; tone?: "green" | "amber" }) {
+const BAR = { green: "bg-club", amber: "bg-[#C2410C]", orange: "bg-[#F08A1C]", red: "bg-[#D92D20]" } as const;
+
+export function Bar({ pct, tone = "green" }: { pct: number; tone?: keyof typeof BAR }) {
   return (
     <div className="h-2.5 w-full overflow-hidden rounded-full bg-club/10">
       <div
-        className={`h-full rounded-full transition-[width] duration-300 ${tone === "amber" ? "bg-[#C2410C]" : "bg-club"}`}
+        className={`h-full rounded-full transition-[width] duration-300 ${BAR[tone]}`}
         style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
       />
     </div>

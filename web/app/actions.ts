@@ -113,6 +113,41 @@ export async function deleteSession(f: FormData) {
   redirect(withMsg(`/nets?team=${s(f, "team")}`, "msg", "Session deleted"));
 }
 
+/**
+ * Add club players who turned up but weren't picked when the session was created (from any team).
+ * They come in ticked as "came" and not yet paid.
+ */
+export async function addSessionPlayers(
+  sid: number,
+  ids: number[],
+): Promise<{ ok: boolean; rows?: { id: number; player_id: number; name: string; attended: boolean; paid: boolean; amount: number; paid_date: string | null }[]; error?: string }> {
+  await assertArea("nets");
+  const want = [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!want.length) return { ok: false, error: "Pick at least one player." };
+  const added = await tx(async (t) => {
+    if (!(await t("select 1 from sessions where id = $1", [sid])).length) return null;
+    return t(
+      `insert into session_players (session_id, player_id, attended, paid, amount_paid)
+       select $1, p.id, true, false, 0 from players p
+       where p.id = any($2::int[])
+         and not exists (select 1 from session_players x where x.session_id = $1 and x.player_id = p.id)
+       returning id, player_id`,
+      [sid, want],
+    );
+  });
+  if (!added) return { ok: false, error: "This session no longer exists." };
+  if (!added.length) return { ok: false, error: "Already in this session." };
+  const names = new Map(
+    (await q("select id, name from players where id = any($1::int[])", [added.map((r) => r.player_id)])).map((r) => [r.id as number, r.name as string]),
+  );
+  return {
+    ok: true,
+    rows: added
+      .map((r) => ({ id: r.id as number, player_id: r.player_id as number, name: names.get(r.player_id as number) ?? "", attended: true, paid: false, amount: 0, paid_date: null }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
 export type AttRow = { id: number; attended: boolean; paid: boolean; amount: number | null; paid_date: string | null };
 
 /** Save attendance. Paid with no amount = the session fee. Only changed rows are written, in one statement. */
