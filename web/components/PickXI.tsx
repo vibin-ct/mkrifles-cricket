@@ -5,6 +5,7 @@ import { saveXI } from "@/app/actions";
 import { shortDate } from "@/lib/format";
 import { Check } from "./Icons";
 import { RoleIcons } from "./Icons";
+import { saveFailed } from "@/lib/version";
 import { toast } from "./Flash";
 
 export type XIRow = { id: number; name: string; role: string; played: number; last: string | null };
@@ -28,8 +29,8 @@ export default function PickXI({ mid, rows, chosen }: { mid: number; rows: XIRow
       try {
         await saveXI(mid, [...sel]);
         toast(`Saved · ${n} picked`); // the save already sends back the updated page
-      } catch {
-        toast("Couldn't save. Try again.", true);
+      } catch (e) {
+        toast(await saveFailed(e), true);
       }
     });
 

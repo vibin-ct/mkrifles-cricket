@@ -26,6 +26,19 @@ export function normaliseUrl(raw: string): string {
   return u;
 }
 
+/**
+ * Send JS arrays as Postgres array text ('{1,2,3}'), which "$1::int[]" etc. then cast reliably.
+ * postgres.js without prepared statements (needed for Supabase's pooler) sends an array as a single
+ * value, so Postgres reported "cannot cast type boolean to boolean[]" and every list save failed.
+ */
+export function arrayParams(params: unknown[]): unknown[] {
+  return params.map((p) =>
+    Array.isArray(p)
+      ? `{${p.map((v) => (v == null ? "NULL" : `"${String(v).replace(/["\\]/g, "\\$&")}"`)).join(",")}}`
+      : p,
+  );
+}
+
 async function make(): Promise<DB> {
   const raw = process.env.DATABASE_URL;
   if (!raw) throw new Error("DATABASE_URL is not set");
@@ -35,13 +48,13 @@ async function make(): Promise<DB> {
     const pg = new PGlite(url.slice("pglite:".length) || undefined);
     await pg.waitReady;
     await pg.exec(fs.readFileSync(path.join(process.cwd(), "lib", "schema.sql"), "utf8"));
-    const wrap = (c: any): Q => async (t, p = []) => (await c.query(t, p)).rows as Row[];
+    const wrap = (c: any): Q => async (t, p = []) => (await c.query(t, arrayParams(p))).rows as Row[];
     return { query: wrap(pg), tx: (fn) => pg.transaction((t: any) => fn(wrap(t))) as any };
   }
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   // prepare:false works with Supabase's transaction pooler; small pool for serverless.
   const sql = postgres(url, { ssl: local ? false : "require", prepare: false, max: 3, idle_timeout: 20 });
-  const wrap = (c: any): Q => async (t, p = []) => Array.from(await c.unsafe(t, p as any[])) as Row[];
+  const wrap = (c: any): Q => async (t, p = []) => Array.from(await c.unsafe(t, arrayParams(p) as any[])) as Row[];
   return { query: wrap(sql), tx: (fn) => sql.begin((t: any) => fn(wrap(t))) as any };
 }
 

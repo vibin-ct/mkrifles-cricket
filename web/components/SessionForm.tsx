@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveSession } from "@/app/actions";
 import { Check } from "./Icons";
 import { RoleIcons } from "./Icons";
+import { saveFailed } from "@/lib/version";
 import { toast } from "./Flash";
 
 type P = { id: number; name: string; role: string; active: boolean };
@@ -40,15 +41,23 @@ export default function SessionForm({
   const submit = () => {
     setErr("");
     start(async () => {
-      const r = await saveSession({
-        id: initial.id,
-        team_id: teamId,
-        session_date: date,
-        venue,
-        fee: Number(fee) || 0,
-        notes,
-        players: [...sel],
-      });
+      let r: Awaited<ReturnType<typeof saveSession>>;
+      try {
+        r = await saveSession({
+          id: initial.id,
+          team_id: teamId,
+          session_date: date,
+          venue,
+          fee: Number(fee) || 0,
+          notes,
+          players: [...sel],
+        });
+      } catch (e) {
+        const m = await saveFailed(e);
+        setErr(m);
+        toast(m, true);
+        return;
+      }
       if (!r.ok) {
         setErr(r.error ?? "Couldn't save.");
         toast(r.error ?? "Couldn't save.", true);

@@ -6,6 +6,7 @@ import { saveAttendance } from "@/app/actions";
 import { money } from "@/lib/format";
 import { ABSENT, ABSENT_PAID, calc, owes, PAID, PART, PENDING, STATUS_ORDER, UPCOMING, NO_FEE } from "@/lib/rules";
 import { Check, Cloud, Download, DoubleCheck } from "./Icons";
+import { saveFailed } from "@/lib/version";
 import { toast } from "./Flash";
 import { Metric, Pill } from "./ui";
 
@@ -79,8 +80,8 @@ export default function AttendanceEditor({
         toast(r.changed ? `Saved ${r.changed} ${r.changed === 1 ? "change" : "changes"}` : "No changes to save");
         // The save already sends back the updated page; only change the address when leaving edit mode.
         if (location.pathname + location.search !== returnTo) router.replace(returnTo, { scroll: false });
-      } catch {
-        toast("Couldn't save. Check your connection and try again.", true);
+      } catch (e) {
+        toast(await saveFailed(e), true);
       }
     });
 
