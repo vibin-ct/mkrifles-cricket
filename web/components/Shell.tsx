@@ -34,7 +34,7 @@ export default function Shell({
   return (
     <div className="mx-auto max-w-[560px] px-4 pb-32 pt-[max(20px,env(safe-area-inset-top))]">
       <header className="mb-4 flex items-center gap-3">
-        <Image src="/icons/logo.png" alt="MK Rifles Cricket Club" width={44} height={42} className="h-11 w-11 object-contain" priority />
+        <Image src="/icons/logo.png" alt="MK Rifles Cricket Club" width={56} height={56} className="h-14 w-14 object-contain opacity-95" priority />
         <div className="flex-1">
           <div className="text-[13px] font-semibold uppercase tracking-wider text-club-muted">{EYEBROW[section]}</div>
           <h1 className="text-[34px] font-bold leading-[1.2]">{TITLE[section]}</h1>

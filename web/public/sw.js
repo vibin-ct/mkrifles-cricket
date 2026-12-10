@@ -1,6 +1,6 @@
 // Small service worker: makes the app installable and keeps static files (scripts, styles, icons)
 // cached so it opens fast. Pages and data always come from the network, so nobody sees stale payments.
-const CACHE = "mkr-static-v1";
+const CACHE = "mkr-static-v2"; // bump when files in /icons change
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
