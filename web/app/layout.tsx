@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import Flash from "@/components/Flash";
+import Splash, { SPLASH_SCRIPT } from "@/components/Splash";
 import SwRegister from "@/components/SwRegister";
 import "./globals.css";
 
@@ -25,9 +26,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-GB">
+    // suppressHydrationWarning: the launch-screen script may add a class to <html> before React loads.
+    <html lang="en-GB" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
+      </head>
       <body className="min-h-dvh font-sans antialiased">
         <div className="app-bg" aria-hidden="true" />
+        <Splash />
         {children}
         <Suspense>
           <Flash />
