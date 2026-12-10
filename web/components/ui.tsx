@@ -46,7 +46,7 @@ export function DateBlock({ mon, day, muted = false }: { mon: string; day: strin
   );
 }
 
-const BAR = { green: "bg-club", amber: "bg-[#C2410C]", orange: "bg-[#F08A1C]", red: "bg-[#D92D20]" } as const;
+const BAR = { green: "bg-club", amber: "bg-[#C2410C]", orange: "bg-[#F5820B]", red: "bg-[#D92D20]" } as const;
 
 export function Bar({ pct, tone = "green" }: { pct: number; tone?: keyof typeof BAR }) {
   return (

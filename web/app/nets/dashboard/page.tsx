@@ -15,7 +15,13 @@ const RANGES = [
 const THR = 60; // flag attendance below this %
 /** Attendance colour: under 30% red, 30–59% orange, 60% and over green. */
 const attTone = (pct: number) => (pct < 30 ? "red" : pct < THR ? "orange" : "green");
-const ATT_TEXT = { red: "text-[#B42318]", orange: "text-[#B54708]", green: "text-club" } as const;
+// Percentages use exactly the same colours as their bars, so the two always match.
+const ATT_TEXT = { red: "text-[#D92D20]", orange: "text-[#F5820B]", green: "text-club" } as const;
+const ATT_KEY = [
+  { text: "Regular", range: "60% and over", bg: "bg-club" },
+  { text: "Occasional", range: "30% to 59%", bg: "bg-[#F5820B]" },
+  { text: "Rare", range: "under 30%", bg: "bg-[#D92D20]" },
+];
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
@@ -134,6 +140,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Empty>No players yet.</Empty>
       ) : (
         <section className="glass flex flex-col gap-3 p-4">
+          {/* Tiny colour key: just for identification. */}
+          <div className="-mb-1 flex justify-end gap-1" aria-label="Colour key">
+            {ATT_KEY.map((k) => (
+              <span key={k.text} title={k.range} aria-label={`${k.text}: ${k.range}`} className={`rounded-[5px] px-1.5 py-[1px] text-[10px] font-semibold leading-[14px] text-white ${k.bg}`}>
+                {k.text}
+              </span>
+            ))}
+          </div>
           {byAtt.map((g) => (
             <div key={g.id}>
               <div className="mb-1 flex justify-between text-[15px]">
