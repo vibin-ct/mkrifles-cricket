@@ -1,13 +1,11 @@
-import Link from "next/link";
-import { createMatch, deleteMatch } from "@/app/actions";
-import ConfirmSubmit from "@/components/ConfirmSubmit";
+import { createMatch } from "@/app/actions";
+import MatchCard from "@/components/MatchCard";
 import Shell from "@/components/Shell";
 import TeamPickers from "@/components/TeamPickers";
-import { Chevron, Plus, Trash } from "@/components/Icons";
-import { DateBlock, Empty, Pill, SectionTitle } from "@/components/ui";
+import { Plus } from "@/components/Icons";
+import { Empty, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { getMatches } from "@/lib/data";
-import { dd, mon } from "@/lib/format";
 import { today } from "@/lib/rules";
 import { teamContext } from "@/lib/teamctx";
 
@@ -63,34 +61,9 @@ export default async function MatchDaysPage({ searchParams }: { searchParams: Pr
       <SectionTitle right={`${matches.length} in ${tour.name}`}>Match days</SectionTitle>
       {matches.length === 0 && <Empty>No match days yet.</Empty>}
       <div className="stagger flex flex-col gap-3">
-        {matches.map((m) => {
-          const past = m.match_date < now;
-          return (
-            <div key={m.id} className={`glass flex items-center gap-3 py-3 pl-3.5 pr-2 ${past ? "opacity-80" : ""}`}>
-              <DateBlock mon={mon(m.match_date)} day={dd(m.match_date)} muted={past} />
-              <Link href={`/team/xi${qs}&m=${m.id}`} className="min-w-0 flex-1">
-                <div className="truncate text-[17px] font-semibold">vs {m.opponent}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <Pill kind="grey">{m.home_away}</Pill>
-                  <Pill kind={m.picked >= 11 ? "paid" : m.picked ? "part" : "due"}>{m.picked}/11 picked</Pill>
-                </div>
-              </Link>
-              <form action={deleteMatch}>
-                <input type="hidden" name="id" value={m.id} />
-                <input type="hidden" name="t" value={tour.id} />
-                <input type="hidden" name="team" value={team.id} />
-                <ConfirmSubmit
-                  message={`Delete the match day vs ${m.opponent}? The picked XI is deleted too.`}
-                  label="Delete match day"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl text-club-muted transition hover:bg-club-red/10 hover:text-club-red"
-                >
-                  <Trash className="h-[18px] w-[18px]" />
-                </ConfirmSubmit>
-              </form>
-              <Chevron className="h-5 w-5 text-club-muted" />
-            </div>
-          );
-        })}
+        {matches.map((m) => (
+          <MatchCard key={m.id} m={m} tour={tour.id} team={team.id} qs={qs} past={m.match_date < now} />
+        ))}
       </div>
     </Shell>
   );

@@ -217,6 +217,29 @@ export async function createMatch(f: FormData) {
   redirect(withMsg(`/team/xi?t=${tour}&team=${team}&m=${id}`, "msg", "Match day created. Now pick the XI."));
 }
 
+export async function updateMatch(f: FormData) {
+  await assertArea("app");
+  const id = Number(s(f, "id"));
+  const tour = Number(s(f, "t"));
+  const team = Number(s(f, "team"));
+  const date = s(f, "match_date");
+  const opp = s(f, "opponent");
+  const back = `/team?t=${tour}&team=${team}`;
+  if (!opp) redirect(withMsg(back, "err", "Enter the opponent's name."));
+  if (!isDate(date)) redirect(withMsg(back, "err", "Pick a date."));
+  try {
+    await q(
+      "update matches set match_date = $1::date, opponent = $2, venue = $3, home_away = $4 where id = $5 and tournament_id = $6 and team_id = $7",
+      [date, opp, s(f, "venue"), s(f, "home_away") === "Away" ? "Away" : "Home", id, tour, team],
+    );
+  } catch (e) {
+    if (unique(e)) redirect(withMsg(back, "err", "A match day against that opponent on that date already exists."));
+    throw e;
+  }
+  done();
+  redirect(withMsg(back, "msg", `Match day vs ${opp} updated`));
+}
+
 export async function deleteMatch(f: FormData) {
   await assertArea("app");
   const id = Number(s(f, "id"));
