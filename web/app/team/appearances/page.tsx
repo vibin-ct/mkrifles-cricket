@@ -48,7 +48,7 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
           ))}
         </section>
       )}
-      <SectionTitle right={`Out of ${played} played`}>Appearances by player</SectionTitle>
+      <SectionTitle right={`Out of ${played} played`}>Games per player</SectionTitle>
       {rows.length === 0 ? (
         <Empty>No players in {team.name} yet.</Empty>
       ) : (

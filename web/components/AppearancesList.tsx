@@ -8,7 +8,7 @@ import { Bar } from "./ui";
 export type AppRow = { id: number; name: string; role: string; n: number; last: string | null; pct: number; due: boolean };
 
 /**
- * Appearances by player, with one "up to N games" slider (always from 0).
+ * Games per player, with one "up to N games" slider (always from 0).
  * The handle glides freely while dragging and snaps to a whole game on release. The list follows
  * through useDeferredValue, so filtering never holds up the drag.
  */
