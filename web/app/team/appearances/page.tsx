@@ -1,10 +1,9 @@
 import Shell from "@/components/Shell";
 import TeamPickers from "@/components/TeamPickers";
-import { RoleIcons } from "@/components/Icons";
-import { Bar, Empty, Metric, Pill, SectionTitle } from "@/components/ui";
+import AppearancesList from "@/components/AppearancesList";
+import { Empty, Metric, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { getAppearances, getMatches, getPlayers } from "@/lib/data";
-import { shortDate } from "@/lib/format";
 import { today } from "@/lib/rules";
 import { teamContext } from "@/lib/teamctx";
 
@@ -53,23 +52,11 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
       {rows.length === 0 ? (
         <Empty>No players in {team.name} yet.</Empty>
       ) : (
-        <section className="glass overflow-hidden">
-          {rows.map((r) => (
-            <div key={r.id} className="border-t border-club/10 px-4 py-3 first:border-t-0">
-              <div className="mb-1.5 flex items-center gap-2">
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[17px] font-semibold">
-                  {r.name} <RoleIcons role={r.role} className="text-club-muted" />
-                </span>
-                <span className="text-[15px] font-bold tabular-nums">
-                  {r.n}
-                  <span className="font-normal text-club-muted">/{played}</span>
-                </span>
-              </div>
-              <Bar pct={r.pct} tone={due.includes(r) ? "amber" : "green"} />
-              <div className="mt-1 text-[13px] text-club-muted">{r.last ? `Last played ${shortDate(r.last)}` : "Not played yet"}</div>
-            </div>
-          ))}
-        </section>
+        <AppearancesList
+          key={`${tour.id}-${team.id}-${played}`} // new tournament/team: start again at "All players"
+          played={played}
+          rows={rows.map((r) => ({ id: r.id, name: r.name, role: r.role, n: r.n, last: r.last, pct: r.pct, due: due.includes(r) }))}
+        />
       )}
     </Shell>
   );

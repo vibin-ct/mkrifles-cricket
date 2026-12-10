@@ -126,3 +126,62 @@ body {
 .safe-bottom {
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
+
+/* iOS-style slider on the phone's own range control: thin track, green fill up to the handle,
+   round white handle. Plain CSS, no script; --f (0–1) is how far along the handle is. */
+.ios-range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+.ios-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  /* fill ends at the handle's centre: half a handle in, plus its share of the remaining width */
+  background: linear-gradient(to right, #14532d calc(14px + (100% - 28px) * var(--f, 1)), rgba(120, 120, 128, 0.2) 0);
+}
+.ios-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 0.5px solid rgba(0, 0, 0, 0.04);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
+  transition: transform 0.15s ease;
+}
+.ios-range:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+.ios-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(20, 83, 45, 0.2), 0 3px 8px rgba(0, 0, 0, 0.15);
+}
+.ios-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(120, 120, 128, 0.2);
+}
+.ios-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: #14532d;
+}
+.ios-range::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
+}
+.ios-range:focus {
+  outline: none;
+}
