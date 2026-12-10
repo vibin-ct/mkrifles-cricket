@@ -319,6 +319,14 @@ export async function renameClub(f: FormData) {
   redirect(withMsg(ADMIN("teams"), "msg", "Club name saved"));
 }
 
+/** Remove the club-name row from Admin › Teams. Only hides the name; no team, player or history is touched. */
+export async function removeClubRow() {
+  await assertArea("admin");
+  await setSetting("club_row", "off");
+  done();
+  redirect(withMsg(ADMIN("teams"), "msg", "Club name removed"));
+}
+
 const role = (v: string) => (["bat", "ball", "both"].includes(v) ? v : "");
 
 export async function addPlayer(f: FormData) {

@@ -5,6 +5,7 @@ import {
   addTournament,
   changePassword,
   deleteTeam,
+  removeClubRow,
   removePlayer,
   removeTournament,
   renameClub,
@@ -69,17 +70,32 @@ export default async function AdminPage() {
             <button className="btn-primary">Add</button>
           </form>
         </Head>
-        <Row
-          title={cfg.club_name || "MK Rifles CC"}
-          right={<Pill kind="paid">Club</Pill>}
-          editLabel="Edit club name"
-          edit={
-            <form action={renameClub} className="flex gap-2">
-              <input name="name" required defaultValue={cfg.club_name || "MK Rifles CC"} aria-label="Club name" className="field flex-1" />
-              <button className="btn-primary">Save</button>
-            </form>
-          }
-        />
+        {cfg.club_row !== "off" && (
+          <Row
+            title={cfg.club_name || "MK Rifles CC"}
+            right={<Pill kind="paid">Club</Pill>}
+            editLabel="Edit club name"
+            extra={
+              <form action={removeClubRow}>
+                <ConfirmSubmit
+                  message={`Remove the club name "${cfg.club_name || "MK Rifles CC"}" from this list?
+
+It's only the club's name: no teams, players or history are deleted.`}
+                  label="Remove club name"
+                  className={iconBtn + " hover:bg-club-red/10 hover:text-club-red"}
+                >
+                  <Trash className="h-[19px] w-[19px]" />
+                </ConfirmSubmit>
+              </form>
+            }
+            edit={
+              <form action={renameClub} className="flex gap-2">
+                <input name="name" required defaultValue={cfg.club_name || "MK Rifles CC"} aria-label="Club name" className="field flex-1" />
+                <button className="btn-primary">Save</button>
+              </form>
+            }
+          />
+        )}
         {teams.map((t) => {
           const n = perTeam.get(t.id) ?? 0;
           return (
