@@ -1,9 +1,10 @@
+import AttendanceShare from "@/components/AttendanceShare";
 import Shell from "@/components/Shell";
 import QuerySelect from "@/components/QuerySelect";
 import { Bar, Empty, Metric, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { allRows, getPlayers, getTeams } from "@/lib/data";
-import { addDays, money, shortDate } from "@/lib/format";
+import { addDays, dayLabel, money, shortDate } from "@/lib/format";
 import { today } from "@/lib/rules";
 
 const RANGES = [
@@ -91,6 +92,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const label = (g: G) => (multi ? `${g.name} (${g.team})` : g.name);
   const qs = teamId ? `?team=${teamId}` : "";
 
+  // For the WhatsApp report image.
+  const first = rows.reduce<string | null>((m, r) => (!m || r.session_date < m ? r.session_date : m), null);
+  const start = range === "all" ? first : from;
+  const rangeLabel = RANGES.find((r) => r.value === range)!.label;
+  const period = start ? `${rangeLabel} · ${shortDate(start)} – ${shortDate(now)} ${now.slice(0, 4)}` : rangeLabel;
+
   return (
     <Shell section="nets" active="/nets/dashboard" qs={qs}>
       <div className={`grid gap-2.5 ${teams.length > 1 ? "grid-cols-2" : ""}`}>
@@ -160,6 +167,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
           ))}
         </section>
+      )}
+      {byAtt.length > 0 && (
+        <AttendanceShare
+          rows={byAtt.map((g) => ({ name: label(g), attended: g.attended, total: g.total, pct: g.pct }))}
+          team={teamId ? (teamName.get(teamId) ?? "") : "All teams"}
+          period={period}
+          asOf={dayLabel(now).replace(",", "")}
+          fileDate={now}
+          held={held}
+        />
       )}
 
       <SectionTitle>Player statistics</SectionTitle>
