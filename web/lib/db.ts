@@ -27,6 +27,16 @@ export function normaliseUrl(raw: string): string {
 }
 
 /**
+ * Supabase's pooler on port 5432 runs in session mode: every open connection holds one of only 15
+ * seats, so a few Vercel instances (old and new ones overlap after each deploy) used them all and
+ * pages failed with "max clients reached in session mode". Port 6543 on the same host is the
+ * transaction-mode pooler, which only holds a seat while a query runs. Same database, same login.
+ */
+export function transactionPooler(u: string): string {
+  return u.replace(/(@[^/?]*\.pooler\.supabase\.com):5432(?=[/?]|$)/i, "$1:6543");
+}
+
+/**
  * Send JS arrays as Postgres array text ('{1,2,3}'), which "$1::int[]" etc. then cast reliably.
  * postgres.js without prepared statements (needed for Supabase's pooler) sends an array as a single
  * value, so Postgres reported "cannot cast type boolean to boolean[]" and every list save failed.
@@ -52,8 +62,15 @@ async function make(): Promise<DB> {
     return { query: wrap(pg), tx: (fn) => pg.transaction((t: any) => fn(wrap(t))) as any };
   }
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
-  // prepare:false works with Supabase's transaction pooler; small pool for serverless.
-  const sql = postgres(url, { ssl: local ? false : "require", prepare: false, max: 3, idle_timeout: 20 });
+  // prepare:false works with Supabase's transaction pooler; small pool, quickly released, for serverless.
+  const sql = postgres(transactionPooler(url), {
+    ssl: local ? false : "require",
+    prepare: false,
+    max: 2,
+    idle_timeout: 10,
+    max_lifetime: 60 * 5,
+    connect_timeout: 10,
+  });
   const wrap = (c: any): Q => async (t, p = []) => Array.from(await c.unsafe(t, arrayParams(p) as any[])) as Row[];
   return { query: wrap(sql), tx: (fn) => sql.begin((t: any) => fn(wrap(t))) as any };
 }
