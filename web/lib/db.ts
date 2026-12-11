@@ -6,7 +6,7 @@ import postgres from "postgres";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Row = Record<string, any>;
 export type Q = (text: string, params?: unknown[]) => Promise<Row[]>;
-type DB = { query: Q; tx: <T>(fn: (q: Q) => Promise<T>) => Promise<T> };
+type DB = { query: Q; tx: <T>(fn: (q: Q) => Promise<T>) => Promise<T>; close?: () => Promise<void> };
 
 /**
  * One small interface over two databases:
@@ -49,6 +49,23 @@ export function arrayParams(params: unknown[]): unknown[] {
   );
 }
 
+/** Let at most n tasks run at once; the rest wait in order. */
+function slots(n: number) {
+  let busy = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (busy >= n) await new Promise<void>((go) => waiting.push(go));
+    else busy++;
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else busy--;
+    }
+  };
+}
+
 async function make(): Promise<DB> {
   const raw = process.env.DATABASE_URL;
   if (!raw) throw new Error("DATABASE_URL is not set");
@@ -63,16 +80,26 @@ async function make(): Promise<DB> {
   }
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   // prepare:false works with Supabase's transaction pooler; small pool, quickly released, for serverless.
+  const MAX = 4;
   const sql = postgres(transactionPooler(url), {
     ssl: local ? false : "require",
     prepare: false,
-    max: 2,
+    max: MAX,
     idle_timeout: 10,
     max_lifetime: 60 * 5,
     connect_timeout: 10,
   });
+  /* One query per connection at a time. When more queries run at once than there are connections,
+     postgres.js stacks ("pipelines") them on one connection, and Supabase's transaction pooler can
+     stall on that: Admin, which loads five things at once, hung. So extra queries wait their turn here. */
+  const gate = slots(MAX);
   const wrap = (c: any): Q => async (t, p = []) => Array.from(await c.unsafe(t, arrayParams(p) as any[])) as Row[];
-  return { query: wrap(sql), tx: (fn) => sql.begin((t: any) => fn(wrap(t))) as any };
+  const run = wrap(sql);
+  return {
+    query: (t, p) => gate(() => run(t, p)),
+    tx: (fn) => gate(() => sql.begin((t: any) => fn(wrap(t)))) as any,
+    close: () => sql.end({ timeout: 0 }),
+  };
 }
 
 const g = globalThis as unknown as { __nmdb?: Promise<DB> };
@@ -84,10 +111,48 @@ function db(): Promise<DB> {
   return g.__nmdb;
 }
 
+/*
+ * Stale connections. Vercel freezes the app between visits; when it wakes, a pooled connection the
+ * database side has already closed can look alive, and a query sent on it just hangs. So every query
+ * gets a time limit. On a timeout or a dropped connection the pool is thrown away (the next query
+ * opens a fresh one). Reads are then retried once; writes are not, so nothing is ever saved twice.
+ */
+const READ_MS = 8_000;
+const TX_MS = 15_000;
+const CONN_CODES = new Set(["CONNECTION_CLOSED", "CONNECTION_ENDED", "CONNECTION_DESTROYED", "CONNECT_TIMEOUT", "ECONNRESET", "EPIPE", "ETIMEDOUT"]);
+
+class DbTimeout extends Error {
+  code = "DB_TIMEOUT";
+}
+function limit<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new DbTimeout("Database did not answer in time")), ms)))]).finally(() => clearTimeout(t));
+}
+const isConnProblem = (e: unknown) => e instanceof DbTimeout || CONN_CODES.has((e as { code?: string })?.code ?? "");
+const isRead = (text: string) => /^\s*(select|with)\b/i.test(text) && !/\b(insert|update|delete)\b/i.test(text);
+
+function reset() {
+  const old = g.__nmdb;
+  g.__nmdb = undefined;
+  old?.then((d) => d.close?.()).catch(() => {});
+}
+
 export async function q(text: string, params: unknown[] = []): Promise<Row[]> {
-  return (await db()).query(text, params);
+  try {
+    return await limit((await db()).query(text, params), READ_MS);
+  } catch (e) {
+    if (!isConnProblem(e)) throw e;
+    reset();
+    if (!isRead(text)) throw e;
+    return limit((await db()).query(text, params), READ_MS);
+  }
 }
 
 export async function tx<T>(fn: (q: Q) => Promise<T>): Promise<T> {
-  return (await db()).tx(fn);
+  try {
+    return await limit((await db()).tx(fn), TX_MS);
+  } catch (e) {
+    if (isConnProblem(e)) reset();
+    throw e;
+  }
 }
