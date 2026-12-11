@@ -17,6 +17,7 @@ const GREEN = "#14532D";
 const ORANGE = "#F5820B";
 const RED = "#D92D20";
 const tone = (pct: number) => (pct < 30 ? RED : pct < 60 ? ORANGE : GREEN);
+const MAX_BYTES = 1_000_000;
 const FONT = `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 
 /**
@@ -36,7 +37,7 @@ export default function AttendanceShare(props: Props) {
     setReady(false);
     drawReport(props).then((blob) => {
       if (!live || !blob) return;
-      file.current = new File([blob], `mk-rifles-nets-attendance-${props.fileDate}.png`, { type: "image/png" });
+      file.current = new File([blob], `mk-rifles-nets-attendance-${props.fileDate}.jpg`, { type: "image/jpeg" });
       setReady(true);
     });
     return () => {
@@ -120,14 +121,18 @@ async function drawReport({ rows, team, period, asOf, held }: Props): Promise<Bl
   const PAD = 56;
   const HEAD = 360;
   const ROW = 84;
-  const FOOT = 120;
+  const FOOT = 84;
   const H = HEAD + Math.max(1, rows.length) * ROW + 70 + FOOT;
 
+  // Drawn at twice the size (2160 px wide) so text stays sharp in WhatsApp HD and when zoomed.
+  const S = 2;
   const cv = document.createElement("canvas");
-  cv.width = W;
-  cv.height = H;
+  cv.width = W * S;
+  cv.height = H * S;
   const c = cv.getContext("2d");
   if (!c) return null;
+  c.scale(S, S);
+  c.imageSmoothingQuality = "high";
 
   // Background: the app's sage with a soft green wash.
   const bg = c.createLinearGradient(0, 0, W, H);
@@ -238,10 +243,14 @@ async function drawReport({ rows, team, period, asOf, held }: Props): Promise<Bl
   // Footer
   c.fillStyle = "#4A5A50";
   c.font = `500 22px ${FONT}`;
-  c.fillText("Attendance % = sessions attended ÷ sessions held. Upcoming sessions are not counted.", PAD, H - 66);
-  c.font = `600 22px ${FONT}`;
-  c.fillStyle = GREEN;
-  c.fillText("mkriflescc.vercel.app", PAD, H - 32);
+  c.fillText("Attendance % = sessions attended ÷ sessions held. Upcoming sessions are not counted.", PAD, H - 44);
 
-  return new Promise((ok) => cv.toBlob((b) => ok(b), "image/png"));
+  // JPEG keeps it small; step the quality down only if needed to stay around 1 MB.
+  const jpeg = (q: number) => new Promise<Blob | null>((ok) => cv.toBlob((b) => ok(b), "image/jpeg", q));
+  let blob: Blob | null = null;
+  for (const q of [0.92, 0.88, 0.84, 0.8, 0.75]) {
+    blob = await jpeg(q);
+    if (!blob || blob.size <= MAX_BYTES) break;
+  }
+  return blob;
 }
