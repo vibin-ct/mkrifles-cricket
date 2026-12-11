@@ -9,7 +9,7 @@
 
 html,
 body {
-  background: #eef4ef;
+  background: #d6e0d9;
   color: #10231a;
 }
 
@@ -34,20 +34,20 @@ body {
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(34rem 26rem at -12% -8%, rgba(127, 211, 164, 0.6), transparent 62%),
-    radial-gradient(30rem 24rem at 112% 30%, rgba(255, 185, 143, 0.5), transparent 62%),
-    radial-gradient(34rem 26rem at -6% 78%, rgba(168, 216, 200, 0.6), transparent 62%),
-    radial-gradient(22rem 18rem at 105% 96%, rgba(242, 167, 160, 0.4), transparent 62%), #eef4ef;
+    radial-gradient(34rem 26rem at -12% -8%, rgba(62, 132, 94, 0.40), transparent 62%),
+    radial-gradient(30rem 24rem at 112% 30%, rgba(176, 124, 94, 0.26), transparent 62%),
+    radial-gradient(34rem 26rem at -6% 78%, rgba(80, 140, 124, 0.36), transparent 62%),
+    radial-gradient(22rem 18rem at 105% 96%, rgba(160, 106, 100, 0.22), transparent 62%), #d6e0d9;
 }
 
 @layer components {
   /* Cards are solid white: a live blur on every card makes iPhone scrolling and page changes slow. */
   .glass {
-    @apply rounded-[20px] border border-white bg-white/90 shadow-glass;
+    @apply rounded-[20px] border border-white/70 bg-[#f0f4f1]/[.84] shadow-glass;
   }
   /* Only the floating tab bar keeps the frosted look (one element, cheap). */
   .glass-bar {
-    @apply rounded-[20px] border border-white/80 bg-white/75 shadow-glass;
+    @apply rounded-[20px] border border-white/50 bg-[#edf2ee]/70 shadow-glass;
     backdrop-filter: blur(20px) saturate(170%);
     -webkit-backdrop-filter: blur(20px) saturate(170%);
   }
@@ -61,10 +61,10 @@ body {
     @apply btn bg-club text-white shadow-sm hover:bg-club-dark;
   }
   .btn-ghost {
-    @apply btn border border-club/20 bg-white/75 text-club hover:bg-white;
+    @apply btn border border-club/20 bg-[#f7f9f8]/70 text-club hover:bg-[#f7f9f8];
   }
   .field {
-    @apply h-[46px] w-full rounded-xl border border-club/15 bg-white/85 px-3 text-[17px] text-club-ink outline-none transition focus:border-club/50 focus:ring-2 focus:ring-club/15;
+    @apply h-[46px] w-full rounded-xl border border-club/15 bg-[#f7f9f8]/80 px-3 text-[17px] text-club-ink outline-none transition focus:border-club/50 focus:ring-2 focus:ring-club/15;
   }
   .label {
     @apply mb-1.5 ml-0.5 block text-[13px] font-medium text-club-muted;
@@ -188,7 +188,7 @@ body {
 
 /* ---------- Launch screen (components/Splash.tsx) ---------- */
 .splash {
-  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #EEF4EF;
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #D6E0D9;
   animation: splash-out .35s ease 2.25s forwards;
 }
 .no-splash .splash { display: none; }
