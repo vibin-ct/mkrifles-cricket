@@ -17,11 +17,11 @@ const THR = 60; // flag attendance below this %
 /** Attendance colour: under 30% red, 30–59% orange, 60% and over green. */
 const attTone = (pct: number) => (pct < 30 ? "red" : pct < THR ? "orange" : "green");
 // Percentages use exactly the same colours as their bars, so the two always match.
-const ATT_TEXT = { red: "text-[#D92D20]", orange: "text-[#F5820B]", green: "text-club" } as const;
+const ATT_TEXT = { red: "text-[#D92D20] dark:text-[#E07870]", orange: "text-[#F5820B] dark:text-[#E3A064]", green: "text-club" } as const;
 const ATT_KEY = [
   { text: "Regular", range: "60% and over", bg: "bg-club text-onclub" },
-  { text: "Occasional", range: "30% to 59%", bg: "bg-[#F5820B] text-[#fff]" },
-  { text: "Rare", range: "under 30%", bg: "bg-[#D92D20] text-[#fff]" },
+  { text: "Occasional", range: "30% to 59%", bg: "bg-[#F5820B] text-[#fff] dark:bg-[#E3A064] dark:text-[#2A1606]" },
+  { text: "Rare", range: "under 30%", bg: "bg-[#D92D20] text-[#fff] dark:bg-[#E07870] dark:text-[#2A0B08]" },
 ];
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {

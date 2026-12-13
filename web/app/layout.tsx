@@ -13,9 +13,10 @@ export const metadata: Metadata = {
   description: "Nets sessions, payments and team selection for MK Rifles Cricket Club.",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "MK Rifles", statusBarStyle: "default" },
   robots: { index: false, follow: false },
 };
+
+const STATUS_BAR_SCRIPT = `try{var n="apple-mobile-web-app-status-bar-style",m=document.querySelector("meta[name="+n+"]");if(!m){m=document.createElement("meta");m.name=n;document.head.appendChild(m)}m.content=matchMedia("(prefers-color-scheme: dark)").matches?"black-translucent":"default"}catch(e){}`;
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -34,6 +35,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Older iOS versions still look for this tag to open the home-screen icon as an app. */}
         <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="MK Rifles" />
+        {/* Status bar: in dark mode the app draws underneath it (white clock on the teal glow, no band);
+            in light mode iOS keeps its normal bar with dark text. Read once when the app opens. */}
+        <script dangerouslySetInnerHTML={{ __html: STATUS_BAR_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
       </head>
       <body className="min-h-dvh font-sans antialiased">

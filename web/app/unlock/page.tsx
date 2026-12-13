@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { unlock } from "@/app/actions";
 import { Lock } from "@/components/Icons";
+import { TabBar } from "@/components/Shell";
 
 const NAME: Record<string, string> = { app: "MK Rifles Cricket Club", nets: "Nets", admin: "Admin" };
 const HELP: Record<string, string> = {
@@ -15,7 +16,7 @@ export default async function UnlockPage({ searchParams }: { searchParams: Promi
   const area = ["app", "nets", "admin"].includes(sp.area) ? sp.area : "app";
   const next = sp.next || "/";
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col justify-center px-4 py-10">
+    <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col justify-center px-4 py-10 pb-32">
       <div className="glass animate-rise flex flex-col items-center gap-3.5 rounded-[28px] px-5 py-7 text-center">
         {area === "app" ? (
           <Image src="/icons/logo.png" alt="MK Rifles Cricket Club" width={96} height={91} priority />
@@ -44,6 +45,12 @@ export default async function UnlockPage({ searchParams }: { searchParams: Promi
           Go to Team instead
         </Link>
       )}
+      {area === "admin" && (
+        <Link href="/" className="btn-ghost mx-auto mt-4">
+          Back to home
+        </Link>
+      )}
+      {area !== "app" && <TabBar section={area as "nets" | "admin"} />}
     </div>
   );
 }

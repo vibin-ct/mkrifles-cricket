@@ -47,6 +47,14 @@ export default function Shell({
 
       <main className="flex flex-col gap-4">{children}</main>
 
+      <TabBar section={section} />
+    </div>
+  );
+}
+
+/** Bottom tab bar. Also shown on the password screens, so there is always a way back. */
+export function TabBar({ section }: { section?: Section }) {
+  return (
       <nav
         className="glass-bar safe-bottom fixed inset-x-3 bottom-0 z-40 mx-auto mb-3 flex max-w-[536px] gap-1 rounded-3xl p-1.5 pb-1.5"
         aria-label="Main"
@@ -55,7 +63,6 @@ export default function Shell({
         <Tab href="/team" on={section === "team"} label="Team" icon={<Users className="h-[22px] w-[22px]" />} />
         <Tab href="/admin" on={section === "admin"} label="Admin" icon={<Lock className="h-[22px] w-[22px]" />} />
       </nav>
-    </div>
   );
 }
 
