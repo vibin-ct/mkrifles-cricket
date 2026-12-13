@@ -41,6 +41,10 @@ body {
 }
 /* Dark: let the fixed glow layer (.app-bg) show through the page body. */
 @media (prefers-color-scheme: dark) {
+  /* Same teal as the status bar (theme-color), so the bar and the page top read as one surface. */
+  html {
+    background: #1d5c55;
+  }
   body {
     background: transparent;
   }
@@ -76,9 +80,8 @@ body {
 @media (prefers-color-scheme: dark) {
   .app-bg {
     /* Deep green-teal glow at the top fading to near-black, like premium banking apps. */
-    background:
-      radial-gradient(60rem 30rem at 50% -12rem, rgba(52, 168, 140, 0.55), transparent 70%),
-      linear-gradient(180deg, #1d5c55 0%, #123b39 22%, #0c2427 45%, #091415 70%, #091314 100%);
+    /* Starts exactly at the status-bar colour (#1d5c55) so there is no seam under the clock. */
+    background: linear-gradient(180deg, #1d5c55 0%, #1a524d 8%, #133f3c 22%, #0c2427 45%, #091415 70%, #091314 100%);
   }
 }
 
@@ -294,3 +297,4 @@ body {
 @keyframes splash-twinkle { 0% { opacity: 0; transform: scale(0) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } 100% { opacity: 0; transform: scale(.2) rotate(90deg); } }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .splash { display: none; } }
+@media (prefers-color-scheme: dark) { .splash { background: linear-gradient(180deg, #1d5c55 0%, #1a524d 8%, #133f3c 22%, #0c2427 45%, #091415 70%, #091314 100%); } }
