@@ -17,10 +17,10 @@ export default function Segmented({ items, label }: { items: { href: string; lab
   const n = items.length;
 
   return (
-    <nav className="relative mb-4 flex h-9 rounded-[10px] bg-[rgba(118,118,128,0.12)] p-[2px] dark:bg-[rgba(118,118,128,0.24)]" aria-label={label}>
+    <nav className="relative mb-4 flex h-9 rounded-[10px] bg-[rgba(118,118,128,0.12)] p-[2px] dark:rounded-full dark:bg-[rgba(255,255,255,0.08)]" aria-label={label}>
       <span
         aria-hidden
-        className="absolute bottom-[2px] top-[2px] rounded-[8px] bg-white dark:bg-[#5A635E] shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+        className="absolute bottom-[2px] top-[2px] rounded-[8px] bg-white dark:rounded-full dark:bg-[rgba(255,255,255,0.16)] shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
         style={{ left: 2, width: `calc((100% - 4px) / ${n})`, transform: `translateX(${sel * 100}%)` }}
       />
       {items.map((it, i) => {

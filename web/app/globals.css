@@ -20,17 +20,17 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --club: 75 217 138; /* bright pitch green, readable on near-black */
-    --club-dark: 104 226 158;
-    --club-red: 255 110 100;
-    --ink: 236 242 238;
-    --ink2: 200 211 204;
-    --muted: 152 168 158;
-    --soft: 132 146 138;
-    --bg: 10 16 12;
-    --on-club: 3 26 12;
-    --paper: 46 56 50;
-    --shadow-glass: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    --club: 70 214 150; /* bright teal-green accent, like the up-arrows in fintech apps */
+    --club-dark: 104 226 172;
+    --club-red: 255 112 102;
+    --ink: 255 255 255;
+    --ink2: 214 224 222;
+    --muted: 160 174 172;
+    --soft: 138 152 150;
+    --bg: 9 19 20;
+    --on-club: 3 30 18;
+    --paper: 58 72 72;
+    --shadow-glass: none;
   }
 }
 
@@ -38,6 +38,12 @@ html,
 body {
   background: rgb(var(--bg));
   color: rgb(var(--ink));
+}
+/* Dark: let the fixed glow layer (.app-bg) show through the page body. */
+@media (prefers-color-scheme: dark) {
+  body {
+    background: transparent;
+  }
 }
 
 /* iOS text: San Francisco (the phone's own font) at Apple's standard 17px body size.
@@ -69,11 +75,10 @@ body {
 /* Dark: near-black with faint green and clay glows, so the glass cards still have depth. */
 @media (prefers-color-scheme: dark) {
   .app-bg {
+    /* Deep green-teal glow at the top fading to near-black, like premium banking apps. */
     background:
-      radial-gradient(34rem 26rem at -12% -8%, rgba(46, 160, 98, 0.22), transparent 62%),
-      radial-gradient(30rem 24rem at 112% 30%, rgba(176, 110, 80, 0.12), transparent 62%),
-      radial-gradient(34rem 26rem at -6% 78%, rgba(40, 140, 120, 0.16), transparent 62%),
-      radial-gradient(22rem 18rem at 105% 96%, rgba(150, 90, 86, 0.10), transparent 62%), #0a100c;
+      radial-gradient(60rem 30rem at 50% -12rem, rgba(52, 168, 140, 0.55), transparent 70%),
+      linear-gradient(180deg, #1d5c55 0%, #123b39 22%, #0c2427 45%, #091415 70%, #091314 100%);
   }
 }
 
@@ -113,24 +118,39 @@ body {
 
 /* Dark glass: smoky translucent panels with a faint light edge. */
 @media (prefers-color-scheme: dark) {
+  /* Slate see-through cards, no hard edge or shadow. */
   .glass {
-    border-color: rgba(255, 255, 255, 0.07);
-    background-color: rgba(24, 32, 27, 0.82);
+    border-color: rgba(255, 255, 255, 0.05);
+    background-color: rgba(52, 66, 68, 0.42);
+    border-radius: 24px;
   }
   .glass-bar {
-    border-color: rgba(255, 255, 255, 0.08);
-    background-color: rgba(26, 34, 29, 0.72);
+    border-color: rgba(255, 255, 255, 0.06);
+    background-color: rgba(48, 60, 62, 0.72);
+    border-radius: 30px;
   }
+  /* Inputs and buttons: soft white-tinted pills with white text. */
   .field {
-    background-color: rgba(255, 255, 255, 0.05);
-    border-color: rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: transparent;
+  }
+  .btn-primary {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    border-radius: 999px;
+    box-shadow: none;
+  }
+  .btn-primary:hover {
+    background-color: rgba(255, 255, 255, 0.22);
   }
   .btn-ghost {
-    background-color: rgba(255, 255, 255, 0.05);
-    border-color: rgb(var(--club) / 0.35);
+    background-color: rgba(255, 255, 255, 0.08);
+    border-color: transparent;
+    color: #fff;
+    border-radius: 999px;
   }
   .btn-ghost:hover {
-    background-color: rgba(255, 255, 255, 0.09);
+    background-color: rgba(255, 255, 255, 0.14);
   }
 }
 
