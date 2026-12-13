@@ -76,9 +76,9 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
       {doneList.length === 0 && <Empty>No completed sessions yet.</Empty>}
       <div className="stagger flex flex-col gap-3">
         {(showAll ? doneList : doneList.slice(0, 8)).map((c) => (
-          <div key={c.id} className="glass flex items-center gap-3 bg-[rgba(240,242,241,.6)] py-3 pl-3.5 pr-3">
+          <div key={c.id} className="glass flex items-center gap-3 bg-[rgba(240,242,241,.6)] dark:bg-[rgba(20,26,22,.6)] py-3 pl-3.5 pr-3">
             <DateBlock mon={mon(c.session_date)} day={dd(c.session_date)} muted />
-            <Link href={`/nets/attendance?team=${team.id}&s=${c.id}`} className="min-w-0 flex-1 text-[#5E6B64]">
+            <Link href={`/nets/attendance?team=${team.id}&s=${c.id}`} className="min-w-0 flex-1 text-club-soft">
               <div className="flex items-center gap-1.5 truncate text-[17px] font-semibold">
                 {c.venue || "Nets session"} <Lock className="h-3.5 w-3.5" title="Locked" />
               </div>

@@ -58,7 +58,7 @@ export default function PickXI({ mid, rows, chosen }: { mid: number; rows: XIRow
               className={`flex min-h-[58px] w-full items-center gap-3 border-t border-club/10 px-4 text-left transition-colors first:border-t-0 ${on ? "bg-club/[.07]" : "hover:bg-white/40"}`}
             >
               <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-all duration-150 ${on ? "bg-club" : "border-2 border-club/35"}`}>
-                {on && <Check className="h-4 w-4 text-white" />}
+                {on && <Check className="h-4 w-4 text-onclub" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 truncate text-[17px] font-semibold">

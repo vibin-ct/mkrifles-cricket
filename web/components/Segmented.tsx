@@ -17,10 +17,10 @@ export default function Segmented({ items, label }: { items: { href: string; lab
   const n = items.length;
 
   return (
-    <nav className="relative mb-4 flex h-9 rounded-[10px] bg-[rgba(118,118,128,0.12)] p-[2px]" aria-label={label}>
+    <nav className="relative mb-4 flex h-9 rounded-[10px] bg-[rgba(118,118,128,0.12)] p-[2px] dark:bg-[rgba(118,118,128,0.24)]" aria-label={label}>
       <span
         aria-hidden
-        className="absolute bottom-[2px] top-[2px] rounded-[8px] bg-white shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+        className="absolute bottom-[2px] top-[2px] rounded-[8px] bg-white dark:bg-[#5A635E] shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
         style={{ left: 2, width: `calc((100% - 4px) / ${n})`, transform: `translateX(${sel * 100}%)` }}
       />
       {items.map((it, i) => {
@@ -31,11 +31,11 @@ export default function Segmented({ items, label }: { items: { href: string; lab
             href={it.href}
             onClick={() => setSel(i)}
             aria-current={i === at ? "page" : undefined}
-            className={`relative z-10 flex flex-1 items-center justify-center text-[13px] tracking-[-0.08px] text-black transition-[font-weight] ${on ? "font-semibold" : "font-medium"}`}
+            className={`relative z-10 flex flex-1 items-center justify-center text-[13px] tracking-[-0.08px] text-club-ink transition-[font-weight] ${on ? "font-semibold" : "font-medium"}`}
           >
             {it.label}
             {/* hairline separators between unselected segments, as on iOS */}
-            {i > 0 && i !== sel && i - 1 !== sel && <span aria-hidden className="absolute left-0 top-1/2 h-3 w-px -translate-y-1/2 bg-[rgba(60,60,67,0.18)]" />}
+            {i > 0 && i !== sel && i - 1 !== sel && <span aria-hidden className="absolute left-0 top-1/2 h-3 w-px -translate-y-1/2 bg-[rgba(60,60,67,0.18)] dark:bg-[rgba(235,235,245,0.16)]" />}
           </Link>
         );
       })}

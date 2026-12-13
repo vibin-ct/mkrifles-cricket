@@ -121,7 +121,7 @@ export default function SessionForm({
               className="flex min-h-[52px] w-full items-center gap-3 border-t border-club/10 px-4 text-left text-[17px] font-medium transition-colors active:bg-white/60"
             >
               <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition duration-150 ${on ? "scale-100 bg-club" : "border-2 border-club/35"}`}>
-                {on && <Check className="h-4 w-4 text-white" />}
+                {on && <Check className="h-4 w-4 text-onclub" />}
               </span>
               <span className="flex-1">{p.name}{!p.active && <span className="ml-1 text-[13px] text-club-muted">(retired)</span>}</span>
               <RoleIcons role={p.role} />

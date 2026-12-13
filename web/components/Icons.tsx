@@ -21,13 +21,13 @@ export const Download = (p: P) => (<S {...p}><path d="M12 4v11M7 10l5 5 5-5M5 20
 export const Cloud = (p: P) => (<S {...p}><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" /><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5" /></S>);
 export const Trash = (p: P) => (<S {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></S>);
 export const DoubleCheck = (p: P) => (<S {...p} w={2.2}><path d="M3 12.5l4 4L15 8.5M10 16.5l1 1L21 7" /></S>);
-export const Bat = ({ className = "h-4 w-4", title, color = "#14532D" }: P & { color?: string }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={className} {...base(title)}>
+export const Bat = ({ className = "h-4 w-4", title, color }: P & { color?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke={color ?? "currentColor"} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={`${color ? "" : "text-club"} ${className}`} {...base(title)}>
     <path d="M13 4.5l6.5 6.5-8 8a2 2 0 0 1-2.8 0l-3.7-3.7a2 2 0 0 1 0-2.8z" /><path d="M5.5 18.5L3 21" />
   </svg>
 );
-export const Ball = ({ className = "h-4 w-4", title, color = "#B3261E" }: P & { color?: string }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" className={className} {...base(title)}>
+export const Ball = ({ className = "h-4 w-4", title, color }: P & { color?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke={color ?? "currentColor"} strokeWidth={1.8} strokeLinecap="round" className={`${color ? "" : "text-club-red"} ${className}`} {...base(title)}>
     <circle cx="12" cy="12" r="8" /><path d="M8.5 5.2c1.8 2 1.8 11.6 0 13.6M15.5 5.2c-1.8 2-1.8 11.6 0 13.6" />
   </svg>
 );

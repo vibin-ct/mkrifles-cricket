@@ -2,15 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme colours as "R G B" so Tailwind can add opacity (bg-club/10). Dark mode follows the phone's setting. */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   -webkit-tap-highlight-color: transparent;
+  --club: 20 83 45;
+  --club-dark: 11 61 32;
+  --club-red: 179 38 30;
+  --ink: 16 35 26;
+  --ink2: 63 82 71;
+  --muted: 74 90 80;
+  --soft: 94 107 100;
+  --bg: 214 224 217;
+  --on-club: 255 255 255;
+  --paper: 255 255 255;
+  --shadow-glass: 0 8px 28px rgba(16, 35, 26, 0.12), 0 1px 2px rgba(16, 35, 26, 0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --club: 75 217 138; /* bright pitch green, readable on near-black */
+    --club-dark: 104 226 158;
+    --club-red: 255 110 100;
+    --ink: 236 242 238;
+    --ink2: 200 211 204;
+    --muted: 152 168 158;
+    --soft: 132 146 138;
+    --bg: 10 16 12;
+    --on-club: 3 26 12;
+    --paper: 46 56 50;
+    --shadow-glass: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  }
 }
 
 html,
 body {
-  background: #d6e0d9;
-  color: #10231a;
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
 }
 
 /* iOS text: San Francisco (the phone's own font) at Apple's standard 17px body size.
@@ -39,6 +66,16 @@ body {
     radial-gradient(34rem 26rem at -6% 78%, rgba(80, 140, 124, 0.36), transparent 62%),
     radial-gradient(22rem 18rem at 105% 96%, rgba(160, 106, 100, 0.22), transparent 62%), #d6e0d9;
 }
+/* Dark: near-black with faint green and clay glows, so the glass cards still have depth. */
+@media (prefers-color-scheme: dark) {
+  .app-bg {
+    background:
+      radial-gradient(34rem 26rem at -12% -8%, rgba(46, 160, 98, 0.22), transparent 62%),
+      radial-gradient(30rem 24rem at 112% 30%, rgba(176, 110, 80, 0.12), transparent 62%),
+      radial-gradient(34rem 26rem at -6% 78%, rgba(40, 140, 120, 0.16), transparent 62%),
+      radial-gradient(22rem 18rem at 105% 96%, rgba(150, 90, 86, 0.10), transparent 62%), #0a100c;
+  }
+}
 
 @layer components {
   /* Cards are solid white: a live blur on every card makes iPhone scrolling and page changes slow. */
@@ -58,7 +95,7 @@ body {
     @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[14px] px-4 text-[17px] font-semibold transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:active:scale-100;
   }
   .btn-primary {
-    @apply btn bg-club text-white shadow-sm hover:bg-club-dark;
+    @apply btn bg-club text-onclub shadow-sm hover:bg-club-dark;
   }
   .btn-ghost {
     @apply btn border border-club/20 bg-[#f7f9f8]/70 text-club hover:bg-[#f7f9f8];
@@ -71,6 +108,29 @@ body {
   }
   .h2 {
     @apply text-[20px] font-semibold;
+  }
+}
+
+/* Dark glass: smoky translucent panels with a faint light edge. */
+@media (prefers-color-scheme: dark) {
+  .glass {
+    border-color: rgba(255, 255, 255, 0.07);
+    background-color: rgba(24, 32, 27, 0.82);
+  }
+  .glass-bar {
+    border-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(26, 34, 29, 0.72);
+  }
+  .field {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  .btn-ghost {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-color: rgb(var(--club) / 0.35);
+  }
+  .btn-ghost:hover {
+    background-color: rgba(255, 255, 255, 0.09);
   }
 }
 
@@ -145,7 +205,7 @@ body {
   height: 4px;
   border-radius: 2px;
   /* fill ends at the handle's centre: half a handle in, plus its share of the remaining width */
-  background: linear-gradient(to right, #14532d calc(14px + (100% - 28px) * var(--f, 1)), rgba(120, 120, 128, 0.2) 0);
+  background: linear-gradient(to right, rgb(var(--club)) calc(14px + (100% - 28px) * var(--f, 1)), rgba(120, 120, 128, 0.2) 0);
 }
 .ios-range::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -172,7 +232,7 @@ body {
 .ios-range::-moz-range-progress {
   height: 4px;
   border-radius: 2px;
-  background: #14532d;
+  background: rgb(var(--club));
 }
 .ios-range::-moz-range-thumb {
   width: 28px;
@@ -188,7 +248,7 @@ body {
 
 /* ---------- Launch screen (components/Splash.tsx) ---------- */
 .splash {
-  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #D6E0D9;
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgb(var(--bg));
   animation: splash-out .35s ease 2.25s forwards;
 }
 .no-splash .splash { display: none; }

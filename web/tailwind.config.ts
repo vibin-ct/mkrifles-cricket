@@ -5,13 +5,27 @@ export default {
   theme: {
     extend: {
       colors: {
-        club: { DEFAULT: "#14532D", dark: "#0B3D20", red: "#B3261E", ink: "#10231A", muted: "#4A5A50", bg: "#D6E0D9" },
+        // Colours come from CSS variables (app/globals.css), so the same classes work in light and dark mode.
+        club: {
+          DEFAULT: "rgb(var(--club) / <alpha-value>)",
+          dark: "rgb(var(--club-dark) / <alpha-value>)",
+          red: "rgb(var(--club-red) / <alpha-value>)",
+          ink: "rgb(var(--ink) / <alpha-value>)",
+          ink2: "rgb(var(--ink2) / <alpha-value>)",
+          muted: "rgb(var(--muted) / <alpha-value>)",
+          soft: "rgb(var(--soft) / <alpha-value>)",
+          bg: "rgb(var(--bg) / <alpha-value>)",
+        },
+        // Text and icons sitting on a solid club-green fill.
+        onclub: "rgb(var(--on-club) / <alpha-value>)",
+        // "white" surfaces (chips, tiles, lists) become raised dark-grey surfaces in dark mode.
+        white: "rgb(var(--paper) / <alpha-value>)",
       },
       fontFamily: {
         // Each phone's own app font: San Francisco on iPhone, Roboto on Android, Segoe UI on Windows.
         sans: ["-apple-system", "BlinkMacSystemFont", "system-ui", "\"Segoe UI Variable Text\"", "\"Segoe UI\"", "Roboto", "\"Helvetica Neue\"", "Arial", "sans-serif"],
       },
-      boxShadow: { glass: "0 8px 28px rgba(16,35,26,.12), 0 1px 2px rgba(16,35,26,.05)" },
+      boxShadow: { glass: "var(--shadow-glass)" },
     },
   },
   plugins: [],

@@ -20,12 +20,12 @@ export default async function UnlockPage({ searchParams }: { searchParams: Promi
         {area === "app" ? (
           <Image src="/icons/logo.png" alt="MK Rifles Cricket Club" width={96} height={91} priority />
         ) : (
-          <div className="flex h-16 w-16 items-center justify-center rounded-[20px] bg-club text-white">
+          <div className="flex h-16 w-16 items-center justify-center rounded-[20px] bg-club text-onclub">
             <Lock className="h-8 w-8" />
           </div>
         )}
         <h1 className="text-xl font-bold">{area === "app" ? NAME.app : `${NAME[area]} is locked`}</h1>
-        <p className="text-[15px] leading-relaxed text-[#3F5247]">{HELP[area]}</p>
+        <p className="text-[15px] leading-relaxed text-club-ink2">{HELP[area]}</p>
         <form action={unlock} className="mt-1 flex w-full flex-col gap-3 text-left">
           <input type="hidden" name="area" value={area} />
           <input type="hidden" name="next" value={next} />

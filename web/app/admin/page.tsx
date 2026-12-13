@@ -58,7 +58,7 @@ export default async function AdminPage() {
       </Suspense>
       <nav className="glass flex gap-1 overflow-x-auto rounded-[14px] p-1" aria-label="Jump to">
         {JUMP.map((j) => (
-          <a key={j.id} href={`#${j.id}`} className="flex h-9 flex-1 items-center justify-center whitespace-nowrap rounded-[10px] px-2 text-[15px] font-semibold text-[#3F5247] transition hover:bg-white/60">
+          <a key={j.id} href={`#${j.id}`} className="flex h-9 flex-1 items-center justify-center whitespace-nowrap rounded-[10px] px-2 text-[15px] font-semibold text-club-ink2 transition hover:bg-white/60">
             {j.label}
           </a>
         ))}
@@ -273,7 +273,7 @@ Teams stay locked so they can't be deleted by mistake.`}
   );
 }
 
-const iconBtn = "flex h-11 w-10 shrink-0 items-center justify-center rounded-xl text-[#3F5247] transition hover:bg-white/60";
+const iconBtn = "flex h-11 w-10 shrink-0 items-center justify-center rounded-xl text-club-ink2 transition hover:bg-white/60";
 const delBtn = "min-h-[40px] rounded-xl px-3 text-[15px] font-semibold text-club-red transition hover:bg-club-red/10";
 
 /** Section header with a "+ Add" button that opens the add form below it. */
@@ -282,7 +282,7 @@ function Head({ title, addLabel, children }: { title: string; addLabel: string; 
     <details className="group">
       <summary className="flex cursor-pointer list-none items-center justify-between px-4 pb-3 pt-4 [&::-webkit-details-marker]:hidden">
         <h2 className="h2">{title}</h2>
-        <span className="btn-ghost min-h-[38px] px-3 text-[15px] group-open:bg-club group-open:text-white">
+        <span className="btn-ghost min-h-[38px] px-3 text-[15px] group-open:bg-club group-open:text-onclub">
           <Plus className="h-4 w-4 transition group-open:rotate-45" /> <span className="group-open:hidden">{addLabel}</span>
           <span className="hidden group-open:inline">Close</span>
         </span>
@@ -358,20 +358,20 @@ function RolePicker({ value }: { value?: string }) {
         {opts.map((o) => (
           <label
             key={o.k}
-            className="group/r flex h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-club/20 bg-white/70 text-[13px] font-semibold text-[#3F5247] transition active:scale-[.97] has-[:checked]:border-club has-[:checked]:bg-club has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-club/40"
+            className="group/r flex h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-club/20 bg-white/70 text-[13px] font-semibold text-club-ink2 transition active:scale-[.97] has-[:checked]:border-club has-[:checked]:bg-club has-[:checked]:text-onclub has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-club/40"
           >
             <input type="radio" name="role" value={o.k} defaultChecked={value === o.k} className="sr-only" />
             <span className="flex gap-0.5">
               {o.bat && (
                 <>
                   <Bat className="h-5 w-5 group-has-[:checked]/r:hidden" />
-                  <Bat className="hidden h-5 w-5 group-has-[:checked]/r:block" color="#FFFFFF" />
+                  <Bat className="hidden h-5 w-5 group-has-[:checked]/r:block" color="currentColor" />
                 </>
               )}
               {o.ball && (
                 <>
                   <Ball className="h-5 w-5 group-has-[:checked]/r:hidden" />
-                  <Ball className="hidden h-5 w-5 group-has-[:checked]/r:block" color="#FFFFFF" />
+                  <Ball className="hidden h-5 w-5 group-has-[:checked]/r:block" color="currentColor" />
                 </>
               )}
             </span>

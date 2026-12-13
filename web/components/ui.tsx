@@ -3,19 +3,19 @@ export function Card({ children, className = "", tight = false }: { children: Re
 }
 
 const KIND: Record<string, string> = {
-  paid: "bg-[#DCF2E3] text-[#0F5132]",
-  due: "bg-[#FDE8D7] text-[#8A3B12]",
-  part: "bg-[#FFF1C2] text-[#6B4E00]",
-  grey: "bg-[#E6EAE8] text-[#46524B]",
-  blue: "bg-[#E3ECF7] text-[#1E4A7A]",
-  red: "bg-[#FBE2DF] text-[#8E1E17]",
+  paid: "bg-[#DCF2E3] text-[#0F5132] dark:bg-[#183D28] dark:text-[#8FE0AE]",
+  due: "bg-[#FDE8D7] text-[#8A3B12] dark:bg-[#4A2915] dark:text-[#F7B488]",
+  part: "bg-[#FFF1C2] text-[#6B4E00] dark:bg-[#433710] dark:text-[#F2D27A]",
+  grey: "bg-[#E6EAE8] text-[#46524B] dark:bg-[#2C3530] dark:text-[#B9C5BD]",
+  blue: "bg-[#E3ECF7] text-[#1E4A7A] dark:bg-[#1A3150] dark:text-[#A3C7F2]",
+  red: "bg-[#FBE2DF] text-[#8E1E17] dark:bg-[#4C1E1A] dark:text-[#FF9E95]",
 };
 export function Pill({ kind, children }: { kind: keyof typeof KIND | string; children: React.ReactNode }) {
   return <span className={`pill ${KIND[kind] ?? KIND.grey}`}>{children}</span>;
 }
 
 export function Metric({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "green" | "red" | "amber" }) {
-  const c = tone === "green" ? "text-club" : tone === "red" ? "text-club-red" : tone === "amber" ? "text-[#8A3B12]" : "";
+  const c = tone === "green" ? "text-club" : tone === "red" ? "text-club-red" : tone === "amber" ? "text-[#8A3B12] dark:text-[#F7B488]" : "";
   return (
     <div className="rounded-2xl border border-white/90 bg-white/65 px-3.5 py-3">
       <div className="text-[13px] font-semibold text-club-muted">{label}</div>
@@ -39,7 +39,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
 
 export function DateBlock({ mon, day, muted = false }: { mon: string; day: string; muted?: boolean }) {
   return (
-    <div className={`w-12 shrink-0 text-center ${muted ? "text-[#5E6B64]" : ""}`}>
+    <div className={`w-12 shrink-0 text-center ${muted ? "text-club-soft" : ""}`}>
       <div className={`text-[11px] font-bold uppercase ${muted ? "" : "text-club-red"}`}>{mon}</div>
       <div className="text-[22px] font-bold leading-tight">{day}</div>
     </div>

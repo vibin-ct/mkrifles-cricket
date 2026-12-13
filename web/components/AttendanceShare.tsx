@@ -77,7 +77,7 @@ export default function AttendanceShare(props: Props) {
         type="button"
         onClick={share}
         disabled={!ready || props.rows.length === 0}
-        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#25D366]/40 bg-[#f7f9f8]/80 pl-3 pr-3.5 text-[14px] font-semibold text-[#128C4A] shadow-sm transition active:scale-[.97] disabled:opacity-50"
+        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#25D366]/40 bg-[#f7f9f8]/80 dark:bg-[rgba(255,255,255,.06)] dark:text-[#4BD98A] pl-3 pr-3.5 text-[14px] font-semibold text-[#128C4A] shadow-sm transition active:scale-[.97] disabled:opacity-50"
       >
         <WhatsAppIcon />
         {ready ? "Share to WhatsApp" : "Preparing…"}

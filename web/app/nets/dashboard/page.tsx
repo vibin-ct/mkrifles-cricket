@@ -19,9 +19,9 @@ const attTone = (pct: number) => (pct < 30 ? "red" : pct < THR ? "orange" : "gre
 // Percentages use exactly the same colours as their bars, so the two always match.
 const ATT_TEXT = { red: "text-[#D92D20]", orange: "text-[#F5820B]", green: "text-club" } as const;
 const ATT_KEY = [
-  { text: "Regular", range: "60% and over", bg: "bg-club" },
-  { text: "Occasional", range: "30% to 59%", bg: "bg-[#F5820B]" },
-  { text: "Rare", range: "under 30%", bg: "bg-[#D92D20]" },
+  { text: "Regular", range: "60% and over", bg: "bg-club text-onclub" },
+  { text: "Occasional", range: "30% to 59%", bg: "bg-[#F5820B] text-[#fff]" },
+  { text: "Rare", range: "under 30%", bg: "bg-[#D92D20] text-[#fff]" },
 ];
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
@@ -150,7 +150,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {/* Tiny colour key: just for identification. */}
           <div className="-mb-1 flex justify-end gap-1" aria-label="Colour key">
             {ATT_KEY.map((k) => (
-              <span key={k.text} title={k.range} aria-label={`${k.text}: ${k.range}`} className={`rounded-[5px] px-1.5 py-[1px] text-[10px] font-semibold leading-[14px] text-white ${k.bg}`}>
+              <span key={k.text} title={k.range} aria-label={`${k.text}: ${k.range}`} className={`rounded-[5px] px-1.5 py-[1px] text-[10px] font-semibold leading-[14px] ${k.bg}`}>
                 {k.text}
               </span>
             ))}

@@ -169,7 +169,7 @@ export default function AttendanceEditor({
   const Box = ({ on, onClick, label }: { on: boolean; onClick?: () => void; label: string }) => (
     <button type="button" onClick={onClick} disabled={locked} aria-label={label} aria-pressed={on} className="flex h-11 w-11 items-center justify-center disabled:cursor-default">
       <span className={`flex h-6 w-6 items-center justify-center rounded-lg transition-all duration-150 ${on ? "scale-100 bg-club" : "scale-95 border-2 border-club/35"} ${locked ? "opacity-60" : ""}`}>
-        {on && <Check className="h-4 w-4 text-white" />}
+        {on && <Check className="h-4 w-4 text-onclub" />}
       </span>
     </button>
   );
@@ -181,11 +181,11 @@ export default function AttendanceEditor({
           <button type="button" onClick={markAll} className="btn h-[50px] w-full border-[1.5px] border-club bg-white/75 text-club hover:bg-white">
             <DoubleCheck /> Mark all attended as paid (full fee)
           </button>
-          {hint && <div className="animate-rise -mt-1.5 rounded-[14px] bg-[rgba(220,242,227,.85)] px-3.5 py-2.5 text-[13px] font-medium text-[#0F5132]">{hint}</div>}
+          {hint && <div className="animate-rise -mt-1.5 rounded-[14px] bg-[rgba(220,242,227,.85)] dark:bg-[#183D28] px-3.5 py-2.5 text-[13px] font-medium text-[#0F5132] dark:text-[#8FE0AE]">{hint}</div>}
         </>
       )}
 
-      <section className={`glass overflow-hidden pt-1 ${locked ? "bg-[rgba(240,242,241,.6)]" : ""}`}>
+      <section className={`glass overflow-hidden pt-1 ${locked ? "bg-[rgba(240,242,241,.6)] dark:bg-[rgba(20,26,22,.6)]" : ""}`}>
         <div className="flex items-center py-2 pl-4 pr-3 text-[11px] font-bold uppercase tracking-wide text-club-muted">
           <span className="flex-1">Player</span>
           <span className="w-11 text-center">Came</span>
@@ -243,7 +243,7 @@ export default function AttendanceEditor({
                             type="button"
                             onClick={() => setPick((s) => { const x = new Set(s); x.delete(p.id); return x; })}
                             aria-label={`Remove ${p.name}`}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-club pl-3.5 pr-2.5 text-[15px] font-medium text-white active:scale-95"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-club pl-3.5 pr-2.5 text-[15px] font-medium text-onclub active:scale-95"
                           >
                             {p.name} <span aria-hidden className="text-[17px] leading-none opacity-80">×</span>
                           </button>

@@ -65,7 +65,7 @@ function Tab({ href, on, label, icon }: { href: string; on: boolean; label: stri
       href={href}
       aria-current={on ? "page" : undefined}
       className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-[22px] text-[10px] font-medium tracking-[0.1px] transition-colors duration-200 active:opacity-60 ${
-        on ? "bg-[rgba(118,118,128,0.12)] font-semibold text-club" : "text-[#8E8E93]"
+        on ? "bg-[rgba(118,118,128,0.12)] dark:bg-[rgba(118,118,128,0.24)] font-semibold text-club" : "text-[#8E8E93]"
       }`}
     >
       {icon}
