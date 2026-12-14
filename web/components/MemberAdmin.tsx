@@ -128,7 +128,7 @@ export function MemberAdmin({ data }: { data: MemberData }) {
                 </div>
               </summary>
               <div className="flex flex-col gap-3 px-4 pb-4">
-                <MemberEdit m={{ id: m.id, player_id: m.player_id, is_captain: m.is_captain, is_nets: m.is_nets, is_admin: m.is_admin }} current={m.player_id ? byId.get(m.player_id) ?? null : null} needPw={needPw} />
+                <MemberEdit m={{ id: m.id, player_id: m.player_id, is_captain: m.is_captain, is_nets: m.is_nets, is_admin: m.is_admin }} current={m.player_id ? byId.get(m.player_id) ?? null : null} needPw={needPw} name={m.name} teams={teams} />
                 <ResetLink id={m.id} name={m.name} />
                 {meId !== m.id && (
                   <form action={removeMember}>

@@ -296,3 +296,16 @@ test("a brand-new player: Approve adds them to the chosen team and links them", 
   assert.match((await b.html("/club")).body, /My season/);
   // (The test database is rebuilt on every run, so the new player record needs no tidying.)
 });
+
+test("an approved but unlinked member can be added as a new player from Members", async () => {
+  const { b } = await register("later");
+  const id = await memberId("later");
+  assert.match((await admin.form("decideMember", { id, decision: "approve", player_id: "" }, { page: "/admin" })).msg ?? "", /Approved/);
+  assert.match((await b.html("/club")).body, /linked to a player yet/);
+  const h = (await admin.html("/admin")).body;
+  const team = /name="team_id"[^>]*>[\s\S]*?<option value="(\d+)"/.exec(h)?.[1] ?? "1";
+  const r = await admin.form("updateMember", { id, player_id: "new", new_team: team }, { page: "/admin" });
+  assert.match(r.msg ?? "", /Saved Player later and added them as a new player/);
+  assert.match((await b.html("/club")).body, /My season/);
+  assert.match((await admin.html(`/nets/session?team=${team}`)).body, /Player later/, "shows in the Nets player list");
+});

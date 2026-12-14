@@ -71,7 +71,7 @@ export function PlayerPick({ selected, current }: { selected: number | null; cur
 }
 
 /** A member's edit form, drawn only when its row is opened (each one carries the whole player list). */
-export function MemberEdit({ m, current, needPw }: { m: Flags & { id: number; player_id: number | null }; current: PlayerOpt | null; needPw: boolean }) {
+export function MemberEdit({ m, current, needPw, name, teams }: { m: Flags & { id: number; player_id: number | null }; current: PlayerOpt | null; needPw: boolean; name: string; teams: TeamOpt[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -87,7 +87,8 @@ export function MemberEdit({ m, current, needPw }: { m: Flags & { id: number; pl
       {open && (
         <form action={updateMember} className="flex flex-col gap-3">
           <input type="hidden" name="id" value={m.id} />
-          <PlayerPick selected={m.player_id} current={current} />
+          {/* Linked: shows the player with Change. Not linked: the list, plus "add as a new player". */}
+          <ApprovePick guess={current} name={name} teams={teams} start={current ? undefined : "pick"} />
           <Roles m={m} pw={needPw ? "always" : undefined} />
           <button className="btn-primary">Save</button>
         </form>
@@ -100,8 +101,8 @@ export type TeamOpt = { id: number; name: string };
 
 /** Approval card's player link. Name matches a player: that player is suggested. No match: "New player" in a
  *  chosen team, created on Approve. Either way the admin can switch to picking any player from the list. */
-export function ApprovePick({ guess, name, teams }: { guess: PlayerOpt | null; name: string; teams: TeamOpt[] }) {
-  const [mode, setMode] = useState<"guess" | "new" | "pick">(guess ? "guess" : teams.length ? "new" : "pick");
+export function ApprovePick({ guess, name, teams, start }: { guess: PlayerOpt | null; name: string; teams: TeamOpt[]; start?: "pick" }) {
+  const [mode, setMode] = useState<"guess" | "new" | "pick">(start ?? (guess ? "guess" : teams.length ? "new" : "pick"));
   const label = <span className="label">Which player is this? (connects their login to their nets, payments and matches)</span>;
   const link = (to: typeof mode, text: string) => (
     <button type="button" onClick={() => setMode(to)} className="text-[14px] font-semibold text-club">

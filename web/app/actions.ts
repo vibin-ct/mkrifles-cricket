@@ -748,6 +748,22 @@ async function adminActor(needConfirm: boolean, back: string, f?: FormData): Pro
 const roleFlags = (f: FormData) => ({ captain: f.get("captain") === "on", nets: f.get("nets") === "on", admin: f.get("admin") === "on" });
 const flagText = (r: { captain: boolean; nets: boolean; admin: boolean }) => [r.captain && "captain", r.nets && "nets", r.admin && "admin"].filter(Boolean).join(",") || "player";
 
+/** Add a member as a brand-new player in a team (or reuse one with exactly their name there) and link them.
+ *  Returns text for the message, e.g. " and added them as a new player". */
+async function linkNewPlayer(memberId: number, team: number): Promise<string> {
+  const mem = await q("select name, phone from members where id = $1", [memberId]);
+  if (!mem.length) return "";
+  const ins = await q(
+    `insert into players (team_id, name, contact, active, role) select $1, $2, $3, true, '' where exists (select 1 from teams where id = $1)
+     on conflict (team_id, name) do nothing returning id`,
+    [team, mem[0].name, mem[0].phone ?? ""],
+  );
+  const pid = ins[0]?.id ?? (await q("select id from players where team_id = $1 and name = $2", [team, mem[0].name]))[0]?.id;
+  if (!pid) return "";
+  await q("update members set player_id = $2 where id = $1", [memberId, pid]);
+  return ins.length ? " and added them as a new player" : " and linked them to the player with that name";
+}
+
 /** Approve or reject a request. Approving can link the account to a player and switch on extra access. */
 export async function decideMember(f: FormData) {
   const back = "/admin?tab=approvals";
@@ -772,21 +788,7 @@ export async function decideMember(f: FormData) {
       )
     : await q("update members set status = 'rejected', decided_at = now(), decided_by = $2 where id = $1 and status = 'pending' returning name", [id, actor]);
   if (!r.length) redirect(withMsg(back, "err", "That request was already dealt with."));
-  let added = "";
-  if (isNew) {
-    // A brand-new player: add them to the chosen team (or reuse one with exactly that name there) and link.
-    const mem = await q("select name, phone from members where id = $1", [id]);
-    const ins = await q(
-      `insert into players (team_id, name, contact, active, role) select $1, $2, $3, true, '' where exists (select 1 from teams where id = $1)
-       on conflict (team_id, name) do nothing returning id`,
-      [newTeam, mem[0].name, mem[0].phone ?? ""],
-    );
-    const pid = ins[0]?.id ?? (await q("select id from players where team_id = $1 and name = $2", [newTeam, mem[0].name]))[0]?.id;
-    if (pid) {
-      await q("update members set player_id = $2 where id = $1", [id, pid]);
-      added = ins.length ? " and added them as a new player" : "";
-    }
-  }
+  const added = isNew && newTeam ? await linkNewPlayer(id, newTeam) : "";
   await audit(actor, approve ? "approve" : "reject", id, approve ? flagText(roles) + (isNew ? ",new-player" : "") : "");
   done();
   redirect(withMsg(back, "msg", approve ? `Approved ${r[0].name}${added}` : `Rejected ${r[0].name}`));
@@ -799,16 +801,20 @@ export async function updateMember(f: FormData) {
   const id = posInt(s(f, "id")) ?? 0;
   const roles = roleFlags(f);
   if (actor === id && !roles.admin) redirect(withMsg(back, "err", "You can't remove your own admin access. Ask another admin."));
-  const player = posInt(s(f, "player_id"));
+  const isNew = s(f, "player_id") === "new";
+  const newTeam = isNew ? posInt(s(f, "new_team")) : null;
+  if (isNew && !newTeam) redirect(withMsg(back, "err", "Choose a team for the new player."));
+  const player = isNew ? null : posInt(s(f, "player_id"));
   const r = await q(
     `update members set is_captain = $2, is_nets = $3, is_admin = $4, player_id = (select id from players where id = $5)
      where id = $1 and status = 'approved' returning name`,
     [id, roles.captain, roles.nets, roles.admin, player],
   );
   if (!r.length) redirect(withMsg(back, "err", "That member no longer exists."));
-  await audit(actor, "roles", id, flagText(roles));
+  const added = isNew && newTeam ? await linkNewPlayer(id, newTeam) : "";
+  await audit(actor, "roles", id, flagText(roles) + (isNew ? ",new-player" : ""));
   done();
-  redirect(withMsg(back, "msg", `Saved ${r[0].name}`));
+  redirect(withMsg(back, "msg", `Saved ${r[0].name}${added}`));
 }
 
 /** Remove a member: their account is deleted and they are signed out everywhere. Their player history stays. */
