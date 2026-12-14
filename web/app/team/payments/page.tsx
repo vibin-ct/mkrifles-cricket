@@ -66,7 +66,7 @@ export default async function MatchPaymentsPage({ searchParams }: { searchParams
         )}
         {m.match_date > now && <Pill kind="teal">Upcoming · players see it from match day</Pill>}
       </section>
-      {rows.length === 0 ? (
+      {!m.fee ? null : rows.length === 0 ? (
         <Empty>
           Nobody picked yet. <Link href={`/team/xi${qs}&m=${m.id}`} className="font-semibold text-club underline">Pick the XI</Link>.
         </Empty>
