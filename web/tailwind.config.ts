@@ -12,12 +12,16 @@ export default {
           red: "rgb(var(--club-red) / <alpha-value>)",
           ink: "rgb(var(--ink) / <alpha-value>)",
           ink2: "rgb(var(--ink2) / <alpha-value>)",
+          head: "rgb(var(--head) / <alpha-value>)",
           muted: "rgb(var(--muted) / <alpha-value>)",
           soft: "rgb(var(--soft) / <alpha-value>)",
           bg: "rgb(var(--bg) / <alpha-value>)",
         },
         // Text and icons sitting on a solid club-green fill.
         onclub: "rgb(var(--on-club) / <alpha-value>)",
+        // Solid primary buttons and the text on them.
+        cta: "rgb(var(--cta) / <alpha-value>)",
+        oncta: "rgb(var(--on-cta) / <alpha-value>)",
         // "white" surfaces (chips, tiles, lists) become raised dark-grey surfaces in dark mode.
         white: "rgb(var(--paper) / <alpha-value>)",
       },

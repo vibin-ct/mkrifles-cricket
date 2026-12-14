@@ -65,7 +65,15 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <label htmlFor="qs-s" className="text-[13px] font-semibold text-club-muted">Session</label>
           <SessionPicker value={s.id} options={sessions.map((x) => ({ value: x.id, label: `${dayLabel(x.session_date)}${x.venue ? ` · ${x.venue}` : ""}` }))} />
           <div className="mt-1 text-[13px] text-club-muted">
-            Default fee <strong className="text-club">{money(s.fee)}</strong> · set when the session was created ·{" "}
+            {s.fee ? (
+              <>
+                Default fee <strong className="text-club">{money(s.fee)}</strong> · set when the session was created ·{" "}
+              </>
+            ) : (
+              <>
+                <strong className="text-club">Free session</strong> ·{" "}
+              </>
+            )}
             <Link href={`/nets/session?id=${s.id}`} className="font-semibold text-club underline-offset-2 hover:underline">
               Edit details
             </Link>
@@ -75,7 +83,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           {card.completed ? (
             <Pill kind="paid">{locked ? "Completed · locked" : "Completed · editing"}</Pill>
           ) : card.upcoming ? (
-            <Pill kind="blue">Upcoming</Pill>
+            <Pill kind="teal">Upcoming</Pill>
           ) : card.owed ? (
             <Pill kind="due">{`${card.owed} still to pay`}</Pill>
           ) : (

@@ -224,7 +224,9 @@ export async function updateMatch(f: FormData) {
   const team = Number(s(f, "team"));
   const date = s(f, "match_date");
   const opp = s(f, "opponent");
-  const back = `/team?t=${tour}&team=${team}`;
+  // Return to the screen the edit came from (the match's Pick XI), only ever a Team page.
+  const b = s(f, "back");
+  const back = b.startsWith("/team") && !b.startsWith("//") ? b : `/team?t=${tour}&team=${team}`;
   if (!opp) redirect(withMsg(back, "err", "Enter the opponent's name."));
   if (!isDate(date)) redirect(withMsg(back, "err", "Pick a date."));
   try {

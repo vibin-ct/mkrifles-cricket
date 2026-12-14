@@ -12,6 +12,8 @@ export const Calendar = (p: P) => (<S {...p}><rect x="3" y="5" width="18" height
 export const Users = (p: P) => (<S {...p}><path d="M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1" /><circle cx="9.5" cy="8" r="3.5" /><path d="M21 20v-1a4 4 0 0 0-3-3.9M15.5 4.6a3.5 3.5 0 0 1 0 6.8" /></S>);
 export const Lock = (p: P) => (<S {...p}><rect x="5" y="11" width="14" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></S>);
 export const Unlock = (p: P) => (<S {...p}><rect x="5" y="11" width="14" height="10" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 7.6-1.7" /></S>);
+export const Search = (p: P) => (<S {...p} w={2}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></S>);
+export const Send = (p: P) => (<S {...p}><path d="M21 3L10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></S>);
 export const Pencil = (p: P) => (<S {...p}><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></S>);
 export const Chevron = (p: P) => (<S {...p} w={2}><path d="M9 6l6 6-6 6" /></S>);
 export const Back = (p: P) => (<S {...p} w={2}><path d="M15 6l-6 6 6 6" /></S>);

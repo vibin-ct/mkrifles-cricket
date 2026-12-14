@@ -1,6 +1,7 @@
 import AttendanceShare from "@/components/AttendanceShare";
 import Shell from "@/components/Shell";
 import QuerySelect from "@/components/QuerySelect";
+import { Send } from "@/components/Icons";
 import { Bar, Empty, Metric, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { allRows, getPlayers, getTeams } from "@/lib/data";
@@ -14,14 +15,15 @@ const RANGES = [
   { value: "all", label: "All time" },
 ];
 const THR = 60; // flag attendance below this %
-/** Attendance colour: under 30% red, 30–59% orange, 60% and over green. */
+const MIN_HELD = 3; // only flag low attendance once this many sessions have been held in the dates
+/** Attendance colour: under 30% crimson (Rare), 30–59% amber (Occasional), 60% and over teal (Regular). */
 const attTone = (pct: number) => (pct < 30 ? "red" : pct < THR ? "orange" : "green");
 // Percentages use exactly the same colours as their bars, so the two always match.
-const ATT_TEXT = { red: "text-[#D92D20] dark:text-[#E07870]", orange: "text-[#F5820B] dark:text-[#E3A064]", green: "text-club" } as const;
+const ATT_TEXT = { red: "text-[#F43F5E]", orange: "text-[#F59E0B]", green: "text-club" } as const;
 const ATT_KEY = [
   { text: "Regular", range: "60% and over", bg: "bg-club text-onclub" },
-  { text: "Occasional", range: "30% to 59%", bg: "bg-[#F5820B] text-[#fff] dark:bg-[#E3A064] dark:text-[#2A1606]" },
-  { text: "Rare", range: "under 30%", bg: "bg-[#D92D20] text-[#fff] dark:bg-[#E07870] dark:text-[#2A0B08]" },
+  { text: "Occasional", range: "30% to 59%", bg: "bg-[#F59E0B] text-[#2A1606]" },
+  { text: "Rare", range: "under 30%", bg: "bg-[#F43F5E] text-[#fff]" },
 ];
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
@@ -55,11 +57,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const collected = rows.reduce((a, r) => a + r.amount_paid, 0);
   const outstanding = rows.reduce((a, r) => a + r.outstanding, 0);
 
-  type G = { id: number; name: string; team: string; total: number; attended: number; expected: number; paid: number; owed: number; owedN: number; oldest: string | null; pct: number };
+  type G = { id: number; name: string; contact: string; team: string; total: number; attended: number; expected: number; paid: number; owed: number; owedN: number; oldest: string | null; pct: number };
   const stats = new Map<number, G>();
   for (const p of players.flat()) {
     const total = sessionsByTeam.get(p.team_id)?.size ?? 0;
-    stats.set(p.id, { id: p.id, name: p.name, team: teamName.get(p.team_id) ?? "", total, attended: 0, expected: 0, paid: 0, owed: 0, owedN: 0, oldest: null, pct: 0 });
+    stats.set(p.id, { id: p.id, name: p.name, contact: p.contact, team: teamName.get(p.team_id) ?? "", total, attended: 0, expected: 0, paid: 0, owed: 0, owedN: 0, oldest: null, pct: 0 });
   }
   const seen = new Set<number>();
   for (const r of rows) {
@@ -82,9 +84,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const owing = list.filter((g) => g.owed > 0).sort((a, b) => b.owed - a.owed || (a.oldest ?? "").localeCompare(b.oldest ?? ""));
   const flagged = list
-    .filter((g) => g.owed > 0 || (g.total > 0 && g.pct < THR))
+    .filter((g) => g.owed > 0 || (g.total >= MIN_HELD && g.pct < THR))
     .map((g) => {
-      const low = g.total > 0 && g.pct < THR;
+      const low = g.total >= MIN_HELD && g.pct < THR;
       return { ...g, reason: low && g.owed > 0 ? "Low attendance · Payment pending" : low ? "Low attendance" : "Payment pending" };
     })
     .sort((a, b) => b.owed - a.owed || a.pct - b.pct);
@@ -120,12 +122,29 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       ) : (
         <Table
           head={["Player", "Sessions", "Oldest", "Owed"]}
-          rows={owing.map((g) => [label(g), String(g.owedN), shortDate(g.oldest), <b key="o" className="text-club-red">{money(g.owed)}</b>])}
+          rows={owing.map((g) => [
+            label(g),
+            String(g.owedN),
+            shortDate(g.oldest),
+            <span key="o" className="inline-flex items-center justify-end gap-2">
+              <b className="text-club-red">{money(g.owed)}</b>
+              <a
+                href={nudgeLink(g)}
+                target="_blank"
+                rel="noopener"
+                aria-label={`Send ${g.name} a payment reminder on WhatsApp`}
+                title="Nudge on WhatsApp"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-club/10 text-club transition active:scale-90"
+              >
+                <Send className="h-4 w-4" />
+              </a>
+            </span>,
+          ])}
           foot={["Total", String(owing.reduce((a, g) => a + g.owedN, 0)), "", money(owing.reduce((a, g) => a + g.owed, 0))]}
         />
       )}
 
-      <SectionTitle right={`Below ${THR}% or owing`}>Needs attention</SectionTitle>
+      <SectionTitle right={held >= MIN_HELD ? `Below ${THR}% or owing` : "Owing"}>Needs attention</SectionTitle>
       {flagged.length === 0 ? (
         <Empty>Nobody needs attention for these dates.</Empty>
       ) : (
@@ -192,6 +211,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </p>
     </Shell>
   );
+}
+
+/** WhatsApp link with a friendly reminder, straight to the player's number when it looks like a phone number. */
+function nudgeLink(g: { name: string; contact: string; owed: number; owedN: number; oldest: string | null }) {
+  const first = g.name.split(" ")[0];
+  const text = `Hi ${first}, a friendly reminder from MK Rifles CC: you have ${money(g.owed)} outstanding for ${g.owedN} nets ${
+    g.owedN === 1 ? "session" : "sessions"
+  }${g.oldest ? ` (since ${shortDate(g.oldest)})` : ""}. Thanks!`;
+  let d = (g.contact || "").replace(/[^\d+]/g, "").replace(/^\+/, "").replace(/^00/, "");
+  if (d.startsWith("0")) d = "44" + d.slice(1); // UK number written as 07…
+  const to = /^\d{10,15}$/.test(d) ? d : "";
+  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 
 function Table({ head, rows, foot }: { head: string[]; rows: React.ReactNode[][]; foot?: React.ReactNode[] }) {

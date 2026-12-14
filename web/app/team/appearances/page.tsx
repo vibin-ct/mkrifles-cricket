@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Shell from "@/components/Shell";
 import TeamPickers from "@/components/TeamPickers";
 import AppearancesList from "@/components/AppearancesList";
@@ -31,6 +32,8 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
   const avg = rows.length ? rows.reduce((s, r) => s + r.n, 0) / rows.length : 0;
   // "Due a game": active players well below the average number of games.
   const due = rows.filter((r) => r.active && played > 0 && r.n < Math.max(1, avg * 0.6));
+  // Tapping a "Due a game" player opens Pick XI for the next fixture (or the latest one) with them ticked.
+  const next = [...matches].reverse().find((m) => m.match_date >= now) ?? matches[0];
 
   return (
     <Shell section="team" active="/team/appearances" qs={qs}>
@@ -43,9 +46,15 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
       {due.length > 0 && (
         <section className="glass flex flex-wrap items-center gap-1.5 px-4 py-3">
           <span className="mr-1 text-[15px] font-semibold">Due a game:</span>
-          {due.map((r) => (
-            <Pill key={r.id} kind="part">{r.name}</Pill>
-          ))}
+          {due.map((r) =>
+            next ? (
+              <Link key={r.id} href={`/team/xi${qs}&m=${next.id}&p=${r.id}`} aria-label={`Pick ${r.name} for vs ${next.opponent}`} className="transition active:scale-95">
+                <Pill kind="part">{r.name} ›</Pill>
+              </Link>
+            ) : (
+              <Pill key={r.id} kind="part">{r.name}</Pill>
+            ),
+          )}
         </section>
       )}
       <SectionTitle right={`Out of ${played} played`}>Games per player</SectionTitle>
@@ -55,7 +64,16 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
         <AppearancesList
           key={`${tour.id}-${team.id}-${played}`} // new tournament/team: start again at "All players"
           played={played}
-          rows={rows.map((r) => ({ id: r.id, name: r.name, role: r.role, n: r.n, last: r.last, pct: r.pct, due: due.includes(r) }))}
+          rows={rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            role: r.role,
+            n: r.n,
+            last: r.last,
+            pct: r.pct,
+            // Fairness buckets: Underplayed = due a game; Regulars = played 80%+ of matches; the rest Balanced.
+            bucket: due.includes(r) ? "under" : played > 0 && r.n >= Math.ceil(played * 0.8) ? "regular" : "balanced",
+          }))}
         />
       )}
     </Shell>

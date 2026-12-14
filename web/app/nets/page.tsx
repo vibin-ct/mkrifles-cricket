@@ -1,7 +1,7 @@
 import Link from "next/link";
 import QuerySelect from "@/components/QuerySelect";
 import Shell from "@/components/Shell";
-import { Chevron, Lock, Pencil, Plus } from "@/components/Icons";
+import { Chevron, Lock, Plus } from "@/components/Icons";
 import { DateBlock, Empty, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { allRows, getSessions, getTeams, pickTeam, summarise } from "@/lib/data";
@@ -49,11 +49,11 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
             <Link href={`/nets/attendance?team=${team.id}&s=${c.id}`} className="min-w-0 flex-1">
               <div className="truncate text-[17px] font-semibold">{c.venue || "Nets session"}</div>
               <div className="mt-0.5 text-[13px] text-club-muted">
-                {plural(c.players, "player")} · {money(c.fee)} fee
+                {plural(c.players, "player")} · {c.fee ? `${money(c.fee)} fee` : "Free session"}
               </div>
               <div className="mt-1.5">
                 {c.upcoming ? (
-                  <Pill kind="blue">Upcoming</Pill>
+                  <Pill kind="teal">Upcoming</Pill>
                 ) : c.owed ? (
                   <Pill kind="due">{`${c.owed} still to pay · ${money(c.due)}`}</Pill>
                 ) : (
@@ -83,18 +83,19 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
                 {c.venue || "Nets session"} <Lock className="h-3.5 w-3.5" title="Locked" />
               </div>
               <div className="mt-0.5 text-[13px]">
-                {plural(c.came, "player")} · {money(c.got)} collected
+                {plural(c.came, "player")} · {c.fee || c.got ? `${money(c.got)} collected` : "Free session"}
               </div>
               <div className="mt-1.5">
                 <Pill kind="paid">Paid in full</Pill>
               </div>
             </Link>
+            {/* Locked: a view chevron, not a pencil. Edit/unlock is inside the session screen. */}
             <Link
-              href={`/nets/attendance?team=${team.id}&s=${c.id}&edit=1`}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-club/15 bg-white/70 text-club transition active:scale-95"
-              aria-label="Edit completed session"
+              href={`/nets/attendance?team=${team.id}&s=${c.id}`}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-club/15 bg-white/70 text-club-muted transition active:scale-95"
+              aria-label="View completed session"
             >
-              <Pencil />
+              <Chevron />
             </Link>
           </div>
         ))}

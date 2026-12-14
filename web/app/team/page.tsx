@@ -26,11 +26,11 @@ export default async function MatchDaysPage({ searchParams }: { searchParams: Pr
     <Shell section="team" active="/team" qs={qs}>
       <TeamPickers tours={tours} teams={teams} tour={tour} team={team} />
 
-      <details className="glass group p-4" open={matches.length === 0}>
-        <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-club">
+      <details className="group" open={matches.length === 0}>
+        <summary className="btn-primary w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden">
           <Plus className="h-[18px] w-[18px]" /> New match day
         </summary>
-        <form action={createMatch} className="mt-3 flex flex-col gap-3">
+        <form action={createMatch} className="glass animate-rise mt-3 flex flex-col gap-3 p-4">
           <input type="hidden" name="tournament_id" value={tour.id} />
           <input type="hidden" name="team_id" value={team.id} />
           <div className="grid grid-cols-2 gap-2.5">
@@ -62,7 +62,7 @@ export default async function MatchDaysPage({ searchParams }: { searchParams: Pr
       {matches.length === 0 && <Empty>No match days yet.</Empty>}
       <div className="stagger flex flex-col gap-3">
         {matches.map((m) => (
-          <MatchCard key={m.id} m={m} tour={tour.id} team={team.id} qs={qs} past={m.match_date < now} />
+          <MatchCard key={m.id} m={m} qs={qs} past={m.match_date < now} />
         ))}
       </div>
     </Shell>

@@ -2,20 +2,23 @@ export function Card({ children, className = "", tight = false }: { children: Re
   return <section className={`glass ${tight ? "p-0 overflow-hidden" : "p-4"} ${className}`}>{children}</section>;
 }
 
+/** One badge palette everywhere: teal = upcoming/open/regular/selected, emerald = paid/full XI,
+ *  amber = payments due/occasional/due a game, crimson = rare/overdue. */
 const KIND: Record<string, string> = {
-  paid: "bg-[#DCF2E3] text-[#0F5132] dark:bg-[#183D28] dark:text-[#8FE0AE]",
-  due: "bg-[#FDE8D7] text-[#8A3B12] dark:bg-[#4A2915] dark:text-[#F7B488]",
-  part: "bg-[#FFF1C2] text-[#6B4E00] dark:bg-[#433710] dark:text-[#F2D27A]",
-  grey: "bg-[#E6EAE8] text-[#46524B] dark:bg-[#2C3530] dark:text-[#B9C5BD]",
-  blue: "bg-[#E3ECF7] text-[#1E4A7A] dark:bg-[#1A3150] dark:text-[#A3C7F2]",
-  red: "bg-[#FBE2DF] text-[#8E1E17] dark:bg-[#4C1E1A] dark:text-[#FF9E95]",
+  teal: "bg-[#CCFBF1] text-[#0F766E] dark:bg-[rgba(20,184,166,0.18)] dark:text-[#5EEAD4]",
+  paid: "bg-[#DCFCE7] text-[#15803D] dark:bg-[rgba(34,197,94,0.16)] dark:text-[#4ADE80]",
+  due: "bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(245,158,11,0.16)] dark:text-[#FBBF24]",
+  part: "bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(245,158,11,0.16)] dark:text-[#FBBF24]",
+  red: "bg-[#FFE4E6] text-[#BE123C] dark:bg-[rgba(244,63,94,0.16)] dark:text-[#FB7185]",
+  grey: "bg-[#E9EEEC] text-[#46524B] dark:bg-[#2C3530] dark:text-[#B9C5BD]",
+  blue: "bg-[#CCFBF1] text-[#0F766E] dark:bg-[rgba(20,184,166,0.18)] dark:text-[#5EEAD4]", // = teal
 };
 export function Pill({ kind, children }: { kind: keyof typeof KIND | string; children: React.ReactNode }) {
   return <span className={`pill ${KIND[kind] ?? KIND.grey}`}>{children}</span>;
 }
 
 export function Metric({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "green" | "red" | "amber" }) {
-  const c = tone === "green" ? "text-club" : tone === "red" ? "text-club-red" : tone === "amber" ? "text-[#8A3B12] dark:text-[#F7B488]" : "";
+  const c = tone === "green" ? "text-club" : tone === "red" ? "text-club-red" : tone === "amber" ? "text-[#B45309] dark:text-[#FBBF24]" : "";
   return (
     <div className="rounded-2xl border border-white/90 bg-white/65 px-3.5 py-3">
       <div className="text-[13px] font-semibold text-club-muted">{label}</div>
@@ -46,7 +49,7 @@ export function DateBlock({ mon, day, muted = false }: { mon: string; day: strin
   );
 }
 
-const BAR = { green: "bg-club", amber: "bg-[#C2410C]", orange: "bg-[#F5820B] dark:bg-[#E3A064]", red: "bg-[#D92D20] dark:bg-[#E07870]" } as const;
+const BAR = { green: "bg-club", amber: "bg-[#F59E0B]", orange: "bg-[#F59E0B]", red: "bg-[#F43F5E]" } as const;
 
 export function Bar({ pct, tone = "green" }: { pct: number; tone?: keyof typeof BAR }) {
   return (

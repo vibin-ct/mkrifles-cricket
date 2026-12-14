@@ -8,7 +8,7 @@ const SUB: Record<Section, { href: string; label: string }[]> = {
   nets: [
     { href: "/nets", label: "Sessions" },
     { href: "/nets/attendance", label: "Attendance" },
-    { href: "/nets/dashboard", label: "Dashboard" },
+    { href: "/nets/dashboard", label: "Insights" },
   ],
   team: [
     { href: "/team", label: "Match days" },
@@ -37,7 +37,7 @@ export default function Shell({
         <Image src="/icons/logo.png" alt="MK Rifles Cricket Club" width={56} height={56} className="h-14 w-14 object-contain opacity-95" priority />
         <div className="flex-1">
           <div className="text-[13px] font-semibold uppercase tracking-wider text-club-muted">{EYEBROW[section]}</div>
-          <h1 className="text-[34px] font-bold leading-[1.2]">{TITLE[section]}</h1>
+          <h1 className="text-[34px] font-bold leading-[1.2] text-club-head">{TITLE[section]}</h1>
         </div>
       </header>
 
@@ -72,7 +72,7 @@ function Tab({ href, on, label, icon }: { href: string; on: boolean; label: stri
       href={href}
       aria-current={on ? "page" : undefined}
       className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-[22px] text-[10px] font-medium tracking-[0.1px] transition-colors duration-200 active:opacity-60 ${
-        on ? "bg-[rgba(118,118,128,0.12)] dark:rounded-[26px] dark:bg-[rgba(255,255,255,0.1)] font-semibold text-club dark:text-[#fff]" : "text-[#8E8E93] dark:text-[#C3CCCB]"
+        on ? "bg-[rgba(118,118,128,0.12)] dark:rounded-[26px] dark:bg-[rgba(20,184,166,0.16)] font-semibold text-club" : "text-[#8E8E93] dark:text-[#C3CCCB]"
       }`}
     >
       {icon}

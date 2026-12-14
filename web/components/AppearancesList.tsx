@@ -1,76 +1,114 @@
 "use client";
 
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { shortDate } from "@/lib/format";
-import { RoleIcons } from "./Icons";
-import { Bar } from "./ui";
+import { RoleIcons, Search } from "./Icons";
+import { Bar, Pill } from "./ui";
 
-export type AppRow = { id: number; name: string; role: string; n: number; last: string | null; pct: number; due: boolean };
+export type AppRow = { id: number; name: string; role: string; n: number; last: string | null; pct: number; bucket: "under" | "balanced" | "regular" };
 
-/**
- * Games per player, with one "up to N games" slider (always from 0).
- * The handle glides freely while dragging and snaps to a whole game on release. The list follows
- * through useDeferredValue, so filtering never holds up the drag.
- */
+const BUCKETS = [
+  { k: "all", label: "All" },
+  { k: "under", label: "Underplayed" },
+  { k: "balanced", label: "Balanced" },
+  { k: "regular", label: "Regulars" },
+] as const;
+type B = (typeof BUCKETS)[number]["k"];
+
+/** Games per player: fairness filter pills, fewest/most-first sort and a name search. */
 export default function AppearancesList({ rows, played }: { rows: AppRow[]; played: number }) {
-  const [pos, setPos] = useState(played); // handle position, may be fractional while dragging
-  const upTo = Math.round(pos);
-  const deferred = useDeferredValue(upTo);
-  const shown = deferred >= played ? rows : rows.filter((r) => r.n <= deferred);
-  const all = upTo >= played;
-  const snap = () => setPos(Math.round(pos));
+  const [bucket, setBucket] = useState<B>("all");
+  const [fewest, setFewest] = useState(true);
+  const [searching, setSearching] = useState(false);
+  const [find, setFind] = useState("");
+
+  const inBucket = (k: B) => (k === "all" ? rows : rows.filter((r) => r.bucket === k));
+  const term = find.trim().toLowerCase();
+  const shown = inBucket(bucket)
+    .filter((r) => !term || r.name.toLowerCase().includes(term))
+    .sort((a, b) => (fewest ? a.n - b.n : b.n - a.n) || (a.last ?? "").localeCompare(b.last ?? "") || a.name.localeCompare(b.name));
+
+  const pillCls = (k: B, on: boolean) =>
+    on
+      ? "bg-cta text-oncta"
+      : k === "under"
+        ? "bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(245,158,11,0.16)] dark:text-[#FBBF24]"
+        : "border border-club/10 bg-white text-club-ink2 dark:border-[rgba(255,255,255,0.08)] dark:bg-[rgba(255,255,255,0.06)]";
 
   return (
-    <section className="glass overflow-hidden">
-      {played > 0 && (
-        <div className="border-b border-club/10 px-4 pb-3 pt-3.5">
-          <div className="mb-1 flex items-baseline justify-between gap-3 text-[15px]">
-            <span className="text-club-muted">
-              {all ? "All players" : <>Up to <strong className="font-semibold tabular-nums text-club-ink">{upTo}</strong> {upTo === 1 ? "game" : "games"}</>}
-            </span>
-            <span className="text-[13px] tabular-nums text-club-muted">
-              {shown.length} of {rows.length}
-            </span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={played}
-            step="any"
-            value={pos}
-            onChange={(e) => setPos(Number(e.target.value))}
-            onPointerUp={snap}
-            onTouchEnd={snap}
-            onKeyUp={snap}
-            onBlur={snap}
-            aria-label="Show players with up to this many games"
-            aria-valuetext={all ? "All players" : `Up to ${upTo} games`}
-            className="ios-range"
-            style={{ ["--f" as string]: played ? pos / played : 1 }}
-          />
-          <div className="flex justify-between px-[3px] text-[12px] tabular-nums text-club-muted">
-            <span>0</span>
-            <span>{played}</span>
-          </div>
+    <>
+      <div className="-mt-1 flex flex-col gap-2">
+        <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Filter by fairness">
+          {BUCKETS.map((b) => {
+            const on = bucket === b.k;
+            return (
+              <button
+                key={b.k}
+                type="button"
+                onClick={() => setBucket(b.k)}
+                aria-pressed={on}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-[14px] font-semibold transition active:scale-95 ${pillCls(b.k, on)}`}
+              >
+                {b.label} <span className="tabular-nums opacity-80">({inBucket(b.k).length})</span>
+              </button>
+            );
+          })}
         </div>
-      )}
+        <div className="flex items-center justify-end gap-2">
+          {searching && (
+            <input
+              autoFocus
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              placeholder="Search players"
+              aria-label="Search players"
+              className="field h-9 min-w-0 flex-1 rounded-full text-[15px]"
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => setFewest((x) => !x)}
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-club transition hover:bg-club/5"
+            aria-label={`Sorted ${fewest ? "fewest" : "most"} games first. Tap to swap.`}
+          >
+            <span aria-hidden>⇅</span> {fewest ? "Fewest first" : "Most first"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSearching((x) => !x);
+              setFind("");
+            }}
+            aria-pressed={searching}
+            aria-label="Search players"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition ${
+              searching ? "border-transparent bg-cta text-oncta" : "border-club/10 bg-white text-club-ink2 dark:border-[rgba(255,255,255,0.08)] dark:bg-[rgba(255,255,255,0.06)]"
+            }`}
+          >
+            <Search className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+      </div>
 
-      {shown.length === 0 && <p className="px-4 py-5 text-center text-[15px] text-club-muted">No players with {upTo === 0 ? "no games" : `up to ${upTo}`} yet.</p>}
-      {shown.map((r) => (
-        <div key={r.id} className="border-t border-club/10 px-4 py-3 first:border-t-0">
-          <div className="mb-1.5 flex items-center gap-2">
-            <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[17px] font-semibold">
-              {r.name} <RoleIcons role={r.role} className="text-club-muted" />
-            </span>
-            <span className="text-[15px] font-bold tabular-nums">
-              {r.n}
-              <span className="font-normal text-club-muted">/{played}</span>
-            </span>
+      <section className="glass overflow-hidden">
+        {shown.length === 0 && <p className="px-4 py-5 text-center text-[15px] text-club-muted">No players here.</p>}
+        {shown.map((r) => (
+          <div key={r.id} className="border-t border-club/10 px-4 py-3 first:border-t-0 dark:border-[rgba(255,255,255,0.06)]">
+            <div className="mb-1.5 flex items-center gap-2">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[17px] font-semibold">
+                {r.name} <RoleIcons role={r.role} className="text-club-muted" />
+              </span>
+              {r.bucket === "under" && <Pill kind="part">Due a game</Pill>}
+              <span className="text-[15px] font-bold tabular-nums">
+                {r.n}
+                <span className="font-normal text-club-muted">/{played}</span>
+              </span>
+            </div>
+            <Bar pct={r.pct} tone={r.bucket === "under" ? "amber" : "green"} />
+            <div className="mt-1 text-[13px] text-club-muted">{r.last ? `Last played ${shortDate(r.last)}` : "Not played yet"}</div>
           </div>
-          <Bar pct={r.pct} tone={r.due ? "amber" : "green"} />
-          <div className="mt-1 text-[13px] text-club-muted">{r.last ? `Last played ${shortDate(r.last)}` : "Not played yet"}</div>
-        </div>
-      ))}
-    </section>
+        ))}
+      </section>
+    </>
   );
 }

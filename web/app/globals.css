@@ -2,34 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme colours as "R G B" so Tailwind can add opacity (bg-club/10). Dark mode follows the phone's setting. */
+/* Theme colours as "R G B" so Tailwind can add opacity (bg-club/10). Dark mode follows the phone's setting.
+   Light = clean daylight (off-white canvas, white cards, pavilion-green headings, teal accents).
+   Dark  = pavilion green glow, slate glass cards, teal accents. */
 :root {
   color-scheme: light dark;
   -webkit-tap-highlight-color: transparent;
-  --club: 20 83 45;
-  --club-dark: 11 61 32;
-  --club-red: 179 38 30;
+  --club: 13 148 136; /* teal accent #0D9488 */
+  --club-dark: 15 118 110;
+  --club-red: 225 29 72; /* crimson */
   --ink: 16 35 26;
+  --head: 17 66 50; /* pavilion green #114232 */
   --ink2: 63 82 71;
   --muted: 74 90 80;
   --soft: 94 107 100;
-  --bg: 214 224 217;
+  --bg: 246 248 247; /* #F6F8F7 */
   --on-club: 255 255 255;
   --paper: 255 255 255;
-  --shadow-glass: 0 8px 28px rgba(16, 35, 26, 0.12), 0 1px 2px rgba(16, 35, 26, 0.05);
+  --cta: 13 148 136; /* solid primary buttons */
+  --on-cta: 255 255 255;
+  --shadow-glass: 0 6px 20px rgba(17, 66, 50, 0.07), 0 1px 2px rgba(17, 66, 50, 0.05);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --club: 70 214 150; /* bright teal-green accent, like the up-arrows in fintech apps */
-    --club-dark: 104 226 172;
-    --club-red: 255 112 102;
+    --club: 45 212 191; /* #2DD4BF */
+    --club-dark: 94 234 212;
+    --club-red: 251 113 133;
     --ink: 255 255 255;
+    --head: 255 255 255;
     --ink2: 214 224 222;
     --muted: 160 174 172;
     --soft: 138 152 150;
-    --bg: 9 19 20;
-    --on-club: 3 30 18;
-    --paper: 58 72 72;
+    --bg: 13 22 19;
+    --on-club: 4 32 29;
+    --paper: 44 60 53;
+    --cta: 20 184 166; /* #14B8A6 */
+    --on-cta: 4 32 29; /* dark slate text */
     --shadow-glass: none;
   }
 }
@@ -39,12 +47,12 @@ body {
   background: rgb(var(--bg));
   color: rgb(var(--ink));
 }
-/* Dark: let the fixed glow layer (.app-bg) show through the page body. */
 @media (prefers-color-scheme: dark) {
   /* Same teal as the status bar (theme-color), so the bar and the page top read as one surface. */
   html {
-    background: #1d5c55;
+    background: #0b211a;
   }
+  /* Let the fixed glow layer (.app-bg) show through the page body. */
   body {
     background: transparent;
   }
@@ -65,34 +73,29 @@ body {
   line-height: 1.294; /* Apple body: 17pt on 22pt lines */
 }
 
-/* Soft colour background behind the glass. Radial gradients cost far less than blurred elements. */
+/* Background behind the cards. Gradients cost far less than blurred elements. */
 .app-bg {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background:
-    radial-gradient(34rem 26rem at -12% -8%, rgba(62, 132, 94, 0.40), transparent 62%),
-    radial-gradient(30rem 24rem at 112% 30%, rgba(176, 124, 94, 0.26), transparent 62%),
-    radial-gradient(34rem 26rem at -6% 78%, rgba(80, 140, 124, 0.36), transparent 62%),
-    radial-gradient(22rem 18rem at 105% 96%, rgba(160, 106, 100, 0.22), transparent 62%), #d6e0d9;
+  background: radial-gradient(40rem 22rem at 50% -8rem, rgba(13, 148, 136, 0.07), transparent 70%), #f6f8f7;
 }
-/* Dark: near-black with faint green and clay glows, so the glass cards still have depth. */
 @media (prefers-color-scheme: dark) {
   .app-bg {
-    /* Deep green-teal glow at the top fading to near-black, like premium banking apps. */
-    /* Starts exactly at the status-bar colour (#1d5c55) so there is no seam under the clock. */
-    background: linear-gradient(180deg, #1d5c55 0%, #1a524d 8%, #133f3c 22%, #0c2427 45%, #091415 70%, #091314 100%);
+    /* Deep forest green, top to bottom. Starts exactly at the status-bar colour (#0b211a) so there is
+       no seam under the clock. */
+    background: linear-gradient(180deg, #0b211a 0%, #0c1c17 45%, #0d1613 100%);
   }
 }
 
 @layer components {
-  /* Cards are solid white: a live blur on every card makes iPhone scrolling and page changes slow. */
+  /* Cards: no live blur (a blur on every card makes iPhone scrolling slow); a 1px edge separates layers. */
   .glass {
-    @apply rounded-[20px] border border-white/70 bg-[#f0f4f1]/[.84] shadow-glass;
+    @apply rounded-[20px] border border-[rgba(17,66,50,0.07)] bg-[rgba(255,255,255,0.92)] shadow-glass;
   }
-  /* Only the floating tab bar keeps the frosted look (one element, cheap). */
+  /* The floating tab bar is the one frosted (blurred) surface. */
   .glass-bar {
-    @apply rounded-[20px] border border-white/50 bg-[#edf2ee]/70 shadow-glass;
+    @apply rounded-[20px] border border-[rgba(17,66,50,0.08)] bg-[rgba(255,255,255,0.78)] shadow-glass;
     backdrop-filter: blur(20px) saturate(170%);
     -webkit-backdrop-filter: blur(20px) saturate(170%);
   }
@@ -102,55 +105,44 @@ body {
   .btn {
     @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[14px] px-4 text-[17px] font-semibold transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:active:scale-100;
   }
+  /* Primary actions: solid teal, bold, so they stand out from the cards. */
   .btn-primary {
-    @apply btn bg-club text-onclub shadow-sm hover:bg-club-dark;
+    @apply btn rounded-full bg-cta font-bold text-oncta shadow-sm hover:brightness-110;
   }
   .btn-ghost {
-    @apply btn border border-club/20 bg-[#f7f9f8]/70 text-club hover:bg-[#f7f9f8];
+    @apply btn rounded-full border border-club/25 bg-white text-club hover:bg-club/5;
   }
   .field {
-    @apply h-[46px] w-full rounded-xl border border-club/15 bg-[#f7f9f8]/80 px-3 text-[17px] text-club-ink outline-none transition focus:border-club/50 focus:ring-2 focus:ring-club/15;
+    @apply h-[46px] w-full rounded-xl border border-[rgba(17,66,50,0.12)] bg-white px-3 text-[17px] text-club-ink outline-none transition focus:border-club/50 focus:ring-2 focus:ring-club/15;
   }
   .label {
     @apply mb-1.5 ml-0.5 block text-[13px] font-medium text-club-muted;
   }
   .h2 {
-    @apply text-[20px] font-semibold;
+    @apply text-[20px] font-semibold text-club-head;
   }
 }
 
-/* Dark glass: smoky translucent panels with a faint light edge. */
+/* Dark: slate see-through cards with a 1px light edge, white-tinted inputs. */
 @media (prefers-color-scheme: dark) {
-  /* Slate see-through cards, no hard edge or shadow. */
   .glass {
-    border-color: rgba(255, 255, 255, 0.05);
-    background-color: rgba(52, 66, 68, 0.42);
+    border-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.05);
     border-radius: 24px;
   }
   .glass-bar {
-    border-color: rgba(255, 255, 255, 0.06);
-    background-color: rgba(48, 60, 62, 0.72);
+    border-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(22, 40, 33, 0.78);
     border-radius: 30px;
   }
-  /* Inputs and buttons: soft white-tinted pills with white text. */
   .field {
     background-color: rgba(255, 255, 255, 0.1);
     border-color: transparent;
-  }
-  .btn-primary {
-    background-color: rgba(255, 255, 255, 0.16);
-    color: #fff;
-    border-radius: 999px;
-    box-shadow: none;
-  }
-  .btn-primary:hover {
-    background-color: rgba(255, 255, 255, 0.22);
   }
   .btn-ghost {
     background-color: rgba(255, 255, 255, 0.08);
     border-color: transparent;
     color: #fff;
-    border-radius: 999px;
   }
   .btn-ghost:hover {
     background-color: rgba(255, 255, 255, 0.14);
@@ -210,65 +202,6 @@ body {
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 
-/* iOS-style slider on the phone's own range control: thin track, green fill up to the handle,
-   round white handle. Plain CSS, no script; --f (0–1) is how far along the handle is. */
-.ios-range {
-  -webkit-appearance: none;
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 32px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-  touch-action: pan-y;
-  -webkit-tap-highlight-color: transparent;
-}
-.ios-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  /* fill ends at the handle's centre: half a handle in, plus its share of the remaining width */
-  background: linear-gradient(to right, rgb(var(--club)) calc(14px + (100% - 28px) * var(--f, 1)), rgba(120, 120, 128, 0.2) 0);
-}
-.ios-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 28px;
-  height: 28px;
-  margin-top: -12px;
-  border-radius: 50%;
-  background: #fff;
-  border: 0.5px solid rgba(0, 0, 0, 0.04);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
-  transition: transform 0.15s ease;
-}
-.ios-range:active::-webkit-slider-thumb {
-  transform: scale(1.08);
-}
-.ios-range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px rgba(20, 83, 45, 0.2), 0 3px 8px rgba(0, 0, 0, 0.15);
-}
-.ios-range::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(120, 120, 128, 0.2);
-}
-.ios-range::-moz-range-progress {
-  height: 4px;
-  border-radius: 2px;
-  background: rgb(var(--club));
-}
-.ios-range::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
-}
-.ios-range:focus {
-  outline: none;
-}
-
 /* ---------- Launch screen (components/Splash.tsx) ---------- */
 .splash {
   position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgb(var(--bg));
@@ -297,4 +230,4 @@ body {
 @keyframes splash-twinkle { 0% { opacity: 0; transform: scale(0) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } 100% { opacity: 0; transform: scale(.2) rotate(90deg); } }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .splash { display: none; } }
-@media (prefers-color-scheme: dark) { .splash { background: linear-gradient(180deg, #1d5c55 0%, #1a524d 8%, #133f3c 22%, #0c2427 45%, #091415 70%, #091314 100%); } }
+@media (prefers-color-scheme: dark) { .splash { background: linear-gradient(180deg, #0b211a 0%, #0c1c17 45%, #0d1613 100%); } }
