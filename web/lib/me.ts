@@ -97,7 +97,7 @@ export const owing = (rows: CalcRow[]) => rows.filter((r) => owes(r.status));
 
 export type Upcoming = {
   id: number; session_date: string; venue: string; fee: number; team: string;
-  available: number; notAvailable: number; reply: "in" | "out" | null;
+  available: number; notAvailable: number; reply: "in" | "out" | null; paid: boolean;
 };
 
 /** Upcoming nets for my team (and any I've been put on), with reply counts and my own reply. */
@@ -106,7 +106,8 @@ export async function upcomingNets(p: MyPlayer): Promise<Upcoming[]> {
     `select s.id, s.session_date::text as session_date, coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee, t.name as team,
             (select count(*) from session_replies r where r.session_id = s.id and r.reply = 'in')::int as available,
             (select count(*) from session_replies r where r.session_id = s.id and r.reply = 'out')::int as "notAvailable",
-            (select r.reply from session_replies r where r.session_id = s.id and r.player_id = $2) as reply
+            (select r.reply from session_replies r where r.session_id = s.id and r.player_id = $2) as reply,
+            coalesce((select x.paid from session_players x where x.session_id = s.id and x.player_id = $2), false) as paid
      from sessions s join teams t on t.id = s.team_id
      where s.session_date >= $3::date
        and (s.team_id = $1 or exists (select 1 from session_players x where x.session_id = s.id and x.player_id = $2))
@@ -114,6 +115,10 @@ export async function upcomingNets(p: MyPlayer): Promise<Upcoming[]> {
     [p.team_id, p.id, today()],
   )) as Upcoming[];
 }
+
+/** "Went to it": the nets manager ticked Came, or I said Available and the manager hasn't marked me absent.
+ *  Only these sessions can be paid. Expects aliases sp (session_players) and r (session_replies). */
+export const ATTENDED = `(coalesce(sp.attended, false) or (r.reply = 'in' and coalesce(sp.attended_by, '') <> 'manager'))`;
 
 /** Past or today's sessions I said I'd come to or was put on, not yet paid: the "I've paid" list. */
 export async function toPay(p: MyPlayer): Promise<{ id: number; session_date: string; venue: string; fee: number; owed: number }[]> {
@@ -125,11 +130,29 @@ export async function toPay(p: MyPlayer): Promise<{ id: number; session_date: st
      left join session_replies r on r.session_id = s.id and r.player_id = $1
      where s.session_date <= $2::date and coalesce(s.fee, 0) > 0
        and not coalesce(sp.paid, false)
-       and (sp.id is not null or r.reply = 'in')
-       and coalesce(r.reply, '') <> 'out'
-       and (sp.id is null or coalesce(sp.attended, false) or sp.attended_by is null or sp.attended_by = 'player')
+       and ${ATTENDED}
        and s.session_date >= ($2::date - 120)
      order by s.session_date desc limit 10`,
     [p.id, today()],
   )) as { id: number; session_date: string; venue: string; fee: number; owed: number }[];
+}
+
+export type Recent = { id: number; session_date: string; venue: string; fee: number; state: "paid" | "owes" | "missed" | "free" };
+
+/** My team's last few sessions (and any I went to), for the greyed-out history on My Club › Nets. */
+export async function recentNets(p: MyPlayer): Promise<Recent[]> {
+  const rows = (await q(
+    `select s.id, s.session_date::text as session_date, coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee,
+            coalesce(sp.paid, false) as paid, ${ATTENDED} as went
+     from sessions s
+     left join session_players sp on sp.session_id = s.id and sp.player_id = $2
+     left join session_replies r on r.session_id = s.id and r.player_id = $2
+     where s.session_date < $3::date and (s.team_id = $1 or sp.id is not null)
+     order by s.session_date desc, s.id desc limit 5`,
+    [p.team_id, p.id, today()],
+  )) as { id: number; session_date: string; venue: string; fee: number; paid: boolean; went: boolean }[];
+  return rows.map((r) => ({
+    id: r.id, session_date: r.session_date, venue: r.venue, fee: r.fee,
+    state: !r.went ? "missed" : r.paid ? "paid" : r.fee > 0 ? "owes" : "free",
+  }));
 }

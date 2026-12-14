@@ -42,9 +42,10 @@ after(async () => {
 test("a new member gets their own new player, never someone else's history", async () => {
   const h = (await ben.html("/club")).body;
   assert.match(h, /Hi Ben/);
-  assert.match(h, /Coming up/);
+  assert.match(h, /Next session/);
   assert.match(h, /My nets/);
-  assert.match(h, /No nets sessions yet\./, "the demo Ben Carter's history is not theirs");
+  assert.ok(!/Went · paid|Went · see Payments/.test(h), "the demo Ben Carter's history is not theirs");
+  assert.match(h.replace(/<!-- -->/g, ""), />0<\/div><div[^>]*>Sessions attended/);
   assert.match((await ben.html("/me")).body, /1st XI/);
 });
 
@@ -64,7 +65,7 @@ test("what I owe matches my own nets records", async () => {
   assert.match(data.account.email, /^ben\./);
   assert.ok(!JSON.stringify(data).includes("scrypt$"), "no password hash");
   const owed = data.nets.reduce((t, n) => t + (n.attended && !n.paid ? Math.max(0, n.fee - n.amount_paid) : 0), 0);
-  const h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  const h = (await ben.html("/club/payments")).body.replace(/<!-- -->/g, "");
   if (owed > 0) assert.match(h, new RegExp(`To pay £${owed.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`));
   else assert.match(h, /Nothing to pay/);
 });
@@ -87,7 +88,8 @@ test("the tab bar: players get My Club and Me; admins get My Club, Nets, Team, A
   assert.deepEqual(nav((await ben.html("/club")).body), ["/club", "/me"]);
   assert.deepEqual(nav((await admin.html("/club")).body), ["/club", "/nets", "/team", "/admin", "/me"]);
   const h = (await ben.html("/club")).body;
-  assert.match(h, /href="\/club\/matches"/, "Nets and Matches tabs on My Club");
+  assert.match(h, /href="\/club\/matches"/, "Nets, Matches and Payments tabs on My Club");
+  assert.match(h, /href="\/club\/payments"/);
 });
 
 // ---- Replies and "I've paid" ----
@@ -108,6 +110,9 @@ test("players reply Available / Not available; the nets manager sees it", async 
   let h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
   assert.match(h, new RegExp(`Reply nets ${tag}`));
   assert.match(h, /0 available · 0 not/);
+  assert.match(h, /Past sessions/);
+  const past = h.slice(h.indexOf("Past sessions"));
+  assert.ok(!/<button/.test(past.slice(0, past.indexOf("</main>"))), "past sessions have no buttons");
 
   const yes = await ben.form("replyNets", { session: sid, reply: "in" }, { page: "/club" });
   assert.equal(yes.msg, "You're in. See you there!");
@@ -145,11 +150,15 @@ test("I've paid marks came + paid by the player; undo; the manager's change wins
   const add = await admin.call("addSessionPlayers", [sid, [await benPlayer(sid)]], { page: "/nets/attendance" });
   assert.equal(add.value?.ok, true, JSON.stringify(add.value));
   let h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  assert.match(h, /To pay £7\.00/, "a reminder on the Nets tab");
+  h = (await ben.html("/club/payments")).body.replace(/<!-- -->/g, "");
   assert.match(h, /To pay £7\.00/);
+  assert.match(h, /I&#x27;ve paid|I've paid/);
 
-  const paid = await ben.form("iPaid", { session: sid }, { page: "/club" });
+  const paid = await ben.form("iPaid", { session: sid, back: "/club/payments" }, { page: "/club/payments" });
   assert.equal(paid.msg, "Thanks! Marked as paid");
-  h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  assert.equal(new URL(paid.location ?? "http://x/club/payments", BASE).pathname, "/club/payments");
+  h = (await ben.html("/club/payments")).body.replace(/<!-- -->/g, "");
   assert.match(h, /Paid · by you/);
   assert.match(h, /Nothing to pay/);
   let att = (await admin.html(`/nets/attendance?team=1&s=${sid}`)).body.replace(/<!-- -->/g, "");
@@ -157,7 +166,7 @@ test("I've paid marks came + paid by the player; undo; the manager's change wins
 
   const undo = await ben.form("undoIPaid", { session: sid }, { page: "/club" });
   assert.equal(undo.msg, "Undone");
-  assert.match((await ben.html("/club")).body.replace(/<!-- -->/g, ""), /To pay £7\.00/);
+  assert.match((await ben.html("/club/payments")).body.replace(/<!-- -->/g, ""), /To pay £7\.00/);
 
   // Pays again, then the manager unticks it: the manager wins and the player can't undo the manager's change.
   await ben.form("iPaid", { session: sid }, { page: "/club" });
@@ -169,7 +178,23 @@ test("I've paid marks came + paid by the player; undo; the manager's change wins
   assert.ok(!/by player/.test(att));
   const late = await ben.form("undoIPaid", { session: sid }, { page: "/club" });
   assert.match(late.err ?? "", /confirmed by the nets manager/);
-  assert.match((await ben.html("/club")).body.replace(/<!-- -->/g, ""), /To pay £7\.00/);
+  assert.match((await ben.html("/club/payments")).body.replace(/<!-- -->/g, ""), /To pay £7\.00/);
+
+  // The manager marks them absent: nothing to pay, and I've paid is refused.
+  await admin.call("saveAttendance", [sid, [{ id: Number(row[1]), attended: false, paid: false, amount: null, paid_date: null }]], { page: "/nets/attendance" });
+  assert.match((await ben.html("/club/payments")).body.replace(/<!-- -->/g, ""), /Nothing to pay/);
+  const absent = await ben.form("iPaid", { session: sid }, { page: "/club" });
+  assert.match(absent.err ?? "", /weren't marked as there/);
+});
+
+test("I've paid only for sessions the player went to", async () => {
+  const sid = await session(day(-4), `Missed nets ${tag}`);
+  const r = await ben.form("iPaid", { session: sid }, { page: "/club/payments" });
+  assert.match(r.err ?? "", /weren't marked as there/);
+  const h = (await ben.html("/club/payments")).body;
+  assert.ok(!h.includes(`Missed nets ${tag}`), "not listed to pay");
+  const past = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  assert.match(past, new RegExp(`Missed nets ${tag}[\\s\\S]*?Didn&#x27;t go|Missed nets ${tag}[\\s\\S]*?Didn't go`), "greyed as missed");
 });
 
 /** Ben's player id, from the "Add a player who came" list on the attendance screen. */

@@ -19,6 +19,7 @@ import {
   writeSess,
 } from "@/lib/auth";
 import { clubName, clubTeamId } from "@/lib/club";
+import { ATTENDED } from "@/lib/me";
 import { notifyAll } from "@/lib/push";
 import { pushEndpointOk } from "@/lib/webpush";
 import { q, tx } from "@/lib/db";
@@ -981,6 +982,8 @@ export async function removePushSubscription(endpoint: unknown): Promise<{ ok: b
 }
 
 // ---------------- Player: replies and "I've paid" ----------------
+/** Where to come back to after a My Club button: only the My Club tabs. */
+const clubBack = (f: FormData) => (["/club", "/club/payments"].includes(s(f, "back")) ? s(f, "back") : "/club");
 // The player always comes from the signed-in account, never from the form.
 
 async function meAsPlayer(): Promise<{ id: number; team_id: number } | null> {
@@ -1036,12 +1039,21 @@ export async function replyNets(f: FormData) {
 /** "I've paid" on the day of the session or after: marks them as came and paid in full, labelled "by player".
  *  The nets manager can change it; their change wins. */
 export async function iPaid(f: FormData) {
-  const back = "/club";
+  const back = clubBack(f);
   const p = await meAsPlayer();
   if (!p) redirect(withMsg(back, "err", "Your account isn't in a team yet."));
   const ses = await mySession(p, posInt(s(f, "session")) ?? 0);
   if (!ses) redirect(withMsg(back, "err", "That session isn't one of yours."));
   if (ses.session_date > today()) redirect(withMsg(back, "err", "You can mark it paid on the day of the session."));
+  // Only for a session they went to: ticked as came, or said Available and not marked absent by the manager.
+  const went = await q(
+    `select 1 from sessions s
+     left join session_players sp on sp.session_id = s.id and sp.player_id = $2
+     left join session_replies r on r.session_id = s.id and r.player_id = $2
+     where s.id = $1 and ${ATTENDED}`,
+    [ses.id, p.id],
+  );
+  if (!went.length) redirect(withMsg(back, "err", "You weren't marked as there for that session. Ask the nets manager if that's wrong."));
   await q(
     `insert into session_players (session_id, player_id, attended, paid, amount_paid, paid_date, attended_by, paid_by, paid_marked_at)
      values ($1, $2, true, true, $3, $4::date, 'player', 'player', now())
@@ -1059,7 +1071,7 @@ export async function iPaid(f: FormData) {
 
 /** Undo the player's own "I've paid" (only while it's still theirs, not after the manager has changed it). */
 export async function undoIPaid(f: FormData) {
-  const back = "/club";
+  const back = clubBack(f);
   const p = await meAsPlayer();
   if (!p) redirect(withMsg(back, "err", "Your account isn't in a team yet."));
   const r = await q(

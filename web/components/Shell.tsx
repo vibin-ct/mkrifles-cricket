@@ -22,6 +22,7 @@ const SUB: Record<Section, { href: string; label: string }[]> = {
   club: [
     { href: "/club", label: "Nets" },
     { href: "/club/matches", label: "Matches" },
+    { href: "/club/payments", label: "Payments" },
   ],
   fixtures: [],
 };
