@@ -1,6 +1,6 @@
 import { decideMember, removeMember, setAccounts, undoReject } from "@/app/actions";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
-import { ApprovePick, MemberEdit, Roles, type PlayerOpt } from "@/components/MemberEdit";
+import { ApprovePick, MemberEdit, Roles, type PlayerOpt, type TeamOpt } from "@/components/MemberEdit";
 import MemberSearch from "@/components/MemberSearch";
 import ResetLink from "@/components/ResetLink";
 import { Pill } from "@/components/ui";
@@ -14,11 +14,11 @@ const ago = (iso: string | null) => {
   return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
 };
 
-export type MemberData = { meId: number | null; needPw: boolean; rows: Member[]; players: PlayerOpt[] };
+export type MemberData = { meId: number | null; needPw: boolean; rows: Member[]; players: PlayerOpt[]; teams: TeamOpt[] };
 
 /** Everything the Approvals and Members sections show, loaded by the Admin page with its other data. */
 export async function memberData(): Promise<MemberData> {
-  const [me, confirmed, rows, players] = await Promise.all([
+  const [me, confirmed, rows, players, teams] = await Promise.all([
     getMember(),
     recentlyConfirmed(),
     q(
@@ -32,13 +32,14 @@ export async function memberData(): Promise<MemberData> {
        where p.id in (select player_id from members where player_id is not null)
           or (coalesce(p.active, true) and lower(p.name) in (select lower(name) from members where status = 'pending'))`,
     ) as Promise<PlayerOpt[]>,
+    q("select id, name from teams order by name") as Promise<TeamOpt[]>,
   ]);
-  return { meId: me?.id ?? null, needPw: Boolean(me) && !confirmed, rows, players };
+  return { meId: me?.id ?? null, needPw: Boolean(me) && !confirmed, rows, players, teams };
 }
 
 /** Approvals + Members sections of Admin. */
 export function MemberAdmin({ data }: { data: MemberData }) {
-  const { meId, needPw, rows, players } = data;
+  const { meId, needPw, rows, players, teams } = data;
   const pending = rows.filter((m) => m.status === "pending");
   const members = rows.filter((m) => m.status === "approved");
   const rejected = rows.filter((m) => m.status === "rejected");
@@ -68,7 +69,7 @@ export function MemberAdmin({ data }: { data: MemberData }) {
             <form id={`approve-${m.id}`} action={decideMember} className="flex flex-col gap-3">
               <input type="hidden" name="id" value={m.id} />
               <input type="hidden" name="decision" value="approve" />
-              <ApprovePick guess={guess(m.name)} />
+              <ApprovePick guess={guess(m.name)} name={m.name} teams={teams} />
               <Roles pw={needPw ? "roles" : undefined} />
             </form>
             <div className="grid grid-cols-2 gap-2">

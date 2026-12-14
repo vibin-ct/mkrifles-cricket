@@ -16,7 +16,7 @@ async function idOf(email) {
 }
 
 /** Request access and get approved. Named after a demo player, the approval links the two automatically. */
-async function member(name, who) {
+async function member(name, who, link) {
   const b = new Browser();
   const email = `${who}.${tag}@club.test`;
   await b.form("register", { name, email, password: "club-pass-123" }, { page: "/register" });
@@ -25,7 +25,7 @@ async function member(name, who) {
   // Send what the approval card holds: its suggested player (empty when no name matches).
   const h = (await admin.html("/admin")).body;
   const card = h.slice(h.indexOf(`data-member="${id}"`));
-  const player_id = /name="player_id" value="(\d*)"/.exec(card)?.[1] ?? "";
+  const player_id = link ?? /name="player_id" value="([^"]*)"/.exec(card)?.[1] ?? "";
   const r = await admin.form("decideMember", { id, decision: "approve", player_id }, { page: "/admin" });
   assert.match(r.msg ?? "", /Approved/);
   return b;
@@ -36,7 +36,7 @@ before(async () => {
   const s = await admin.form("signIn", ADMIN, { page: "/signin" });
   assert.equal(s.err, null, "admin member exists (accounts tests run first)");
   ben = await member("Ben Carter", "ben"); // a demo player
-  loner = await member("Nobody Atall", "loner"); // matches no player
+  loner = await member("Nobody Atall", "loner", ""); // left unlinked on purpose
 });
 
 after(async () => {

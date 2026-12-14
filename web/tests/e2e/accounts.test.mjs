@@ -280,3 +280,19 @@ test("giving extra access: the admin's password can be typed on the card itself,
   const again = await old.form("updateMember", { id, captain: "on", nets: "on" }, { page: "/admin" });
   assert.match(again.msg ?? "", /Saved/);
 });
+
+test("a brand-new player: Approve adds them to the chosen team and links them", async () => {
+  const { b } = await register("fresh");
+  const id = await memberId("fresh");
+  const h = (await admin.html("/admin")).body;
+  const card = h.slice(h.indexOf(`data-member="${id}"`));
+  assert.match(card, /name="player_id" value="new"/, "no name match, so the card offers a new player");
+  const team = /name="new_team"[^>]*>[\s\S]*?<option value="(\d+)"/.exec(card)?.[1];
+  assert.ok(team);
+  assert.match((await admin.form("decideMember", { id, decision: "approve", player_id: "new", new_team: "" }, { page: "/admin" })).err ?? "", /Choose a team/);
+  const ok = await admin.form("decideMember", { id, decision: "approve", player_id: "new", new_team: team }, { page: "/admin" });
+  assert.match(ok.msg ?? "", /Approved Player fresh and added them as a new player/);
+  assert.match((await b.html("/me")).body.replace(/<!-- -->/g, ""), /Linked: Player fresh/);
+  assert.match((await b.html("/club")).body, /My season/);
+  // (The test database is rebuilt on every run, so the new player record needs no tidying.)
+});

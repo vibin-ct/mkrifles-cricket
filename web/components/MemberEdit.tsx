@@ -25,7 +25,14 @@ export function Roles({ m, pw }: { m?: Flags; pw?: "always" | "roles" }) {
   return (
     <>
       <fieldset className="flex flex-col" onChange={onChange}>
-        <legend className="label">Extra access (everyone gets their own area)</legend>
+        <legend className="label">Access</legend>
+        <div className="flex items-center gap-3 rounded-xl px-1 py-1.5 opacity-70">
+          <input type="checkbox" checked disabled aria-label="Player (everyone)" className="h-5 w-5 accent-[#14B8A6]" />
+          <span className="flex-1">
+            <span className="block text-[15px] font-semibold">Player</span>
+            <span className="block text-[13px] text-club-muted">My Club, Fixtures, Me (everyone gets this)</span>
+          </span>
+        </div>
         {box("captain", "Captain", "Team: match days, Pick XI", m?.is_captain)}
         {box("nets", "Nets manager", "Nets: sessions, attendance, payments", m?.is_nets)}
         {box("admin", "Admin", "Everything, including approving members", m?.is_admin)}
@@ -50,7 +57,7 @@ export function PlayerPick({ selected, current }: { selected: number | null; cur
   const list = players ?? (current ? [current] : []);
   return (
     <div>
-      <label className="label">Linked player (their nets and match history)</label>
+      <label className="label">Which player is this? (connects their login to their nets, payments and matches)</label>
       <select key={players ? "all" : "loading"} name="player_id" defaultValue={selected ?? ""} className="field">
         <option value="">{players ? "Not linked" : current ? "Not linked" : "Loading players…"}</option>
         {list.map((p) => (
@@ -89,20 +96,52 @@ export function MemberEdit({ m, current, needPw }: { m: Flags & { id: number; pl
   );
 }
 
-/** Approval card's player link: shows the suggested match; the full list is drawn only if they choose "Change". */
-export function ApprovePick({ guess }: { guess: PlayerOpt | null }) {
-  const [open, setOpen] = useState(false);
-  const g = guess;
-  if (open) return <PlayerPick selected={guess?.id ?? null} current={guess} />;
+export type TeamOpt = { id: number; name: string };
+
+/** Approval card's player link. Name matches a player: that player is suggested. No match: "New player" in a
+ *  chosen team, created on Approve. Either way the admin can switch to picking any player from the list. */
+export function ApprovePick({ guess, name, teams }: { guess: PlayerOpt | null; name: string; teams: TeamOpt[] }) {
+  const [mode, setMode] = useState<"guess" | "new" | "pick">(guess ? "guess" : teams.length ? "new" : "pick");
+  const label = <span className="label">Which player is this? (connects their login to their nets, payments and matches)</span>;
+  const link = (to: typeof mode, text: string) => (
+    <button type="button" onClick={() => setMode(to)} className="text-[14px] font-semibold text-club">
+      {text}
+    </button>
+  );
+  if (mode === "pick")
+    return (
+      <div className="flex flex-col gap-1.5">
+        <PlayerPick selected={guess?.id ?? null} current={guess} />
+        {teams.length > 0 && <div>{link("new", `Not in the list? Add ${name} as a new player`)}</div>}
+      </div>
+    );
+  if (mode === "new")
+    return (
+      <div className="flex flex-col gap-1.5">
+        {label}
+        <input type="hidden" name="player_id" value="new" />
+        <div className="flex flex-col gap-2 rounded-xl bg-club/[0.06] px-3 py-2.5">
+          <span className="text-[15px]">
+            New player: <b>{name}</b>
+          </span>
+          <select name="new_team" defaultValue={teams[0]?.id} aria-label="Team for the new player" className="field">
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                Add to {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>{link("pick", "Already a player? Choose from the list")}</div>
+      </div>
+    );
   return (
     <div>
-      <span className="label">Linked player (their nets and match history)</span>
+      {label}
       <input type="hidden" name="player_id" value={guess?.id ?? ""} />
       <div className="flex items-center gap-2 rounded-xl bg-club/[0.06] px-3 py-2.5">
-        <span className="flex-1 text-[15px]">{g ? `${g.name} · ${g.team}` : "Not linked"}</span>
-        <button type="button" onClick={() => setOpen(true)} className="text-[15px] font-semibold text-club">
-          {g ? "Change" : "Choose"}
-        </button>
+        <span className="flex-1 text-[15px]">{guess ? `${guess.name} · ${guess.team}` : "Not linked"}</span>
+        {link("pick", "Change")}
       </div>
     </div>
   );

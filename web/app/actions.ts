@@ -759,7 +759,10 @@ export async function decideMember(f: FormData) {
   const roles = roleFlags(f);
   const extra = approve && (roles.captain || roles.nets || roles.admin);
   const actor = await adminActor(extra, back, f);
-  const player = posInt(s(f, "player_id"));
+  const isNew = approve && s(f, "player_id") === "new";
+  const newTeam = isNew ? posInt(s(f, "new_team")) : null;
+  if (isNew && !newTeam) redirect(withMsg(back, "err", "Choose a team for the new player."));
+  const player = isNew ? null : posInt(s(f, "player_id"));
   const r = approve
     ? await q(
         `update members set status = 'approved', is_captain = $2, is_nets = $3, is_admin = $4,
@@ -769,9 +772,24 @@ export async function decideMember(f: FormData) {
       )
     : await q("update members set status = 'rejected', decided_at = now(), decided_by = $2 where id = $1 and status = 'pending' returning name", [id, actor]);
   if (!r.length) redirect(withMsg(back, "err", "That request was already dealt with."));
-  await audit(actor, approve ? "approve" : "reject", id, approve ? flagText(roles) : "");
+  let added = "";
+  if (isNew) {
+    // A brand-new player: add them to the chosen team (or reuse one with exactly that name there) and link.
+    const mem = await q("select name, phone from members where id = $1", [id]);
+    const ins = await q(
+      `insert into players (team_id, name, contact, active, role) select $1, $2, $3, true, '' where exists (select 1 from teams where id = $1)
+       on conflict (team_id, name) do nothing returning id`,
+      [newTeam, mem[0].name, mem[0].phone ?? ""],
+    );
+    const pid = ins[0]?.id ?? (await q("select id from players where team_id = $1 and name = $2", [newTeam, mem[0].name]))[0]?.id;
+    if (pid) {
+      await q("update members set player_id = $2 where id = $1", [id, pid]);
+      added = ins.length ? " and added them as a new player" : "";
+    }
+  }
+  await audit(actor, approve ? "approve" : "reject", id, approve ? flagText(roles) + (isNew ? ",new-player" : "") : "");
   done();
-  redirect(withMsg(back, "msg", approve ? `Approved ${r[0].name}` : `Rejected ${r[0].name}`));
+  redirect(withMsg(back, "msg", approve ? `Approved ${r[0].name}${added}` : `Rejected ${r[0].name}`));
 }
 
 /** Change a member's access or linked player. */
