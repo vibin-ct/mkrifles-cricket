@@ -1,7 +1,7 @@
 import AttendanceShare from "@/components/AttendanceShare";
 import Shell from "@/components/Shell";
 import QuerySelect from "@/components/QuerySelect";
-import { Send } from "@/components/Icons";
+import { Chevron, Send } from "@/components/Icons";
 import { Bar, Empty, Metric, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { allRows, getPlayers, getTeams } from "@/lib/data";
@@ -198,12 +198,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         />
       )}
 
-      <SectionTitle>Player statistics</SectionTitle>
+      {/* Full table on request: closed by default to keep the screen short. */}
       {byAtt.length > 0 && (
-        <Table
-          head={["Player", "Came", "Expected", "Paid", "Owed"]}
-          rows={byAtt.map((g) => [label(g), `${g.attended}/${g.total}`, money(g.expected), money(g.paid), g.owed ? money(g.owed) : "–"])}
-        />
+        <details className="group">
+          <summary className="glass flex cursor-pointer list-none items-center gap-2 px-4 py-3 transition active:scale-[.99] [&::-webkit-details-marker]:hidden">
+            <span className="h2 flex-1">Player statistics</span>
+            <span className="text-[13px] text-club-muted">
+              <span className="group-open:hidden">Show</span>
+              <span className="hidden group-open:inline">Hide</span> {byAtt.length} players
+            </span>
+            <Chevron className="h-4 w-4 text-club-muted transition-transform duration-200 group-open:rotate-90" />
+          </summary>
+          <div className="animate-rise mt-3">
+            <Table
+              head={["Player", "Came", "Expected", "Paid", "Owed"]}
+              rows={byAtt.map((g) => [label(g), `${g.attended}/${g.total}`, money(g.expected), money(g.paid), g.owed ? money(g.owed) : "–"])}
+            />
+          </div>
+        </details>
       )}
       <p className="px-1 text-[13px] leading-relaxed text-club-muted">
         Attendance % = sessions attended ÷ sessions the team held in these dates. Upcoming sessions are left out. Only players who attended owe

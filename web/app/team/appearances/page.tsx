@@ -32,8 +32,6 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
   const avg = rows.length ? rows.reduce((s, r) => s + r.n, 0) / rows.length : 0;
   // "Due a game": active players well below the average number of games.
   const due = rows.filter((r) => r.active && played > 0 && r.n < Math.max(1, avg * 0.6));
-  // Tapping a "Due a game" player opens Pick XI for the next fixture (or the latest one) with them ticked.
-  const next = [...matches].reverse().find((m) => m.match_date >= now) ?? matches[0];
 
   return (
     <Shell section="team" active="/team/appearances" qs={qs}>
@@ -44,11 +42,7 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
         <Metric label="Due a game" value={due.length} tone={due.length ? "amber" : undefined} />
       </div>
       {due.length > 0 && (
-        <DueList
-          people={due.map((r) => ({ id: r.id, name: r.name }))}
-          hrefFor={next ? Object.fromEntries(due.map((r) => [r.id, `/team/xi${qs}&m=${next.id}&p=${r.id}`])) : {}}
-          next={next ? `vs ${next.opponent}` : undefined}
-        />
+        <DueList people={due.map((r) => ({ id: r.id, name: r.name }))} />
       )}
       <SectionTitle right={`Out of ${played} played`}>Games per player</SectionTitle>
       {rows.length === 0 ? (
