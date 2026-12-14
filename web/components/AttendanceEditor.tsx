@@ -111,6 +111,16 @@ export default function AttendanceEditor({
       }
     });
 
+  // Often everyone picked for the session turns up: tick (or untick) Came for the whole list at once.
+  const allCame = rows.length > 0 && rows.every((r) => r.attended);
+  const toggleCame = () => {
+    timers.current.forEach(clearTimeout);
+    const to = !allCame;
+    const n = rows.filter((r) => r.attended !== to).length;
+    setRows((rs) => rs.map((r) => ({ ...r, attended: to })));
+    setHint(to ? `Marked ${n} ${n === 1 ? "player" : "players"} present. Untick anyone who didn't come, then Save.` : "Cleared everyone. Tick who came, then Save.");
+  };
+
   const markAll = () => {
     const todo = rows.map((r, i) => (r.attended && !r.paid ? i : -1)).filter((i) => i >= 0);
     if (!todo.length) {
@@ -179,9 +189,32 @@ export default function AttendanceEditor({
     <>
       {!locked && (
         <>
-          <button type="button" onClick={markAll} className="btn h-[50px] w-full border-[1.5px] border-club bg-white/75 text-club hover:bg-white">
-            <DoubleCheck /> Mark all attended as paid (full fee)
-          </button>
+          {/* Two quick actions. Different colours (teal = came, amber = paid) so one isn't pressed for the other. */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={toggleCame}
+              disabled={!rows.length}
+              className="flex h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-club/60 bg-[rgba(13,148,136,0.08)] px-3 text-left text-club transition active:scale-[.97] hover:bg-[rgba(13,148,136,0.14)] dark:bg-[rgba(20,184,166,0.12)]"
+            >
+              <Check className="h-5 w-5 shrink-0" />
+              <span className="min-w-0 leading-tight">
+                <span className="block text-[15px] font-bold">{allCame ? "Clear all" : "All present"}</span>
+                <span className="block truncate text-[12px] font-medium opacity-75">{allCame ? "Unmark everyone" : "Mark everyone"}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={markAll}
+              className="flex h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-[#D97706]/60 bg-[rgba(245,158,11,0.10)] px-3 text-left text-[#B45309] transition active:scale-[.97] hover:bg-[rgba(245,158,11,0.16)] dark:border-[#FBBF24]/50 dark:bg-[rgba(251,191,36,0.10)] dark:text-[#FBBF24]"
+            >
+              <DoubleCheck />
+              <span className="min-w-0 leading-tight">
+                <span className="block text-[15px] font-bold">All paid</span>
+                <span className="block truncate text-[12px] font-medium opacity-75">Full fee {money(fee)}</span>
+              </span>
+            </button>
+          </div>
           {hint && <div className="animate-rise -mt-1.5 rounded-[14px] bg-[rgba(220,242,227,.85)] dark:bg-[#183D28] px-3.5 py-2.5 text-[13px] font-medium text-[#0F5132] dark:text-[#8FE0AE]">{hint}</div>}
         </>
       )}

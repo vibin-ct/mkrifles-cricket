@@ -6,7 +6,10 @@ export const BASE = process.env.TEST_BASE ?? "http://localhost:3210";
 export const PW = { nets: "nets-test-pass-1", admin: "admin-test-pass-1" };
 
 /** Server-action ids from the build, by function name (same order as the exports in app/actions.ts). */
-export const ACTIONS = (() => {
+let actionIds;
+/** Looked up on first use, so the test runner can import this file before it builds the app. */
+export const ACTIONS = new Proxy({}, { get: (_t, name) => (actionIds ??= findActions())[name] });
+function findActions() {
   const names = [...fs.readFileSync("app/actions.ts", "utf8").matchAll(/^export async function (\w+)/gm)].map((m) => m[1]);
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".js") ? [path.join(d, e.name)] : []));
   for (const f of walk(".next/server")) {
@@ -14,7 +17,7 @@ export const ACTIONS = (() => {
     if (ids.length === names.length) return Object.fromEntries(names.map((n, i) => [n, ids[i]]));
   }
   throw new Error("Couldn't find the server-action ids in .next; run `npm run build` first");
-})();
+}
 
 export class Browser {
   jar = new Map();
