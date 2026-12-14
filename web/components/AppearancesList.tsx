@@ -62,7 +62,7 @@ export default function AppearancesList({ rows, played }: { rows: AppRow[]; play
               onChange={(e) => setFind(e.target.value)}
               placeholder="Search players"
               aria-label="Search players"
-              className="field h-9 min-w-0 flex-1 rounded-full text-[15px]"
+              className="field h-9 min-w-0 flex-1 rounded-full text-[17px]"
             />
           )}
           <button
