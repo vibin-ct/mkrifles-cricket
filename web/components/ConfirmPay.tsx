@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { iPaid } from "@/app/actions";
+import { iPaid, iPaidMatch } from "@/app/actions";
 
 /** "I've paid" asks once more in a pop-up, so a stray tap doesn't mark a session paid. */
-export default function ConfirmPay({ session, when, amount, back }: { session: number; when: string; amount: string; back: string }) {
+export default function ConfirmPay({ session, when, amount, back, match }: { session: number; when: string; amount: string; back: string; match?: string }) {
   const [open, setOpen] = useState(false);
   const yes = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -35,11 +35,11 @@ export default function ConfirmPay({ session, when, amount, back }: { session: n
               Confirm payment
             </h2>
             <p className="mt-2 text-[15px] text-club-ink2">
-              Have you paid <strong>{amount}</strong> for nets on <strong>{when}</strong>?
+              Have you paid <strong>{amount}</strong> {match ? <>for the match <strong>{match}</strong> on</> : "for nets on"} <strong>{when}</strong>?
             </p>
-            <p className="mt-1 text-[13px] text-club-muted">The nets manager will see it as paid by you, and can correct it.</p>
-            <form action={iPaid} className="mt-4 grid grid-cols-2 gap-2">
-              <input type="hidden" name="session" value={session} />
+            <p className="mt-1 text-[13px] text-club-muted">The {match ? "captain" : "nets manager"} will see it as paid by you, and can correct it.</p>
+            <form action={match ? iPaidMatch : iPaid} className="mt-4 grid grid-cols-2 gap-2">
+              <input type="hidden" name={match ? "match" : "session"} value={session} />
               <input type="hidden" name="back" value={back} />
               <button type="button" className="btn-ghost w-full" onClick={() => setOpen(false)}>
                 Cancel

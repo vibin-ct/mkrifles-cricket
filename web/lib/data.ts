@@ -116,6 +116,8 @@ export async function getTournaments(activeOnly = false): Promise<Tournament[]> 
 
 export type Match = {
   id: number;
+  fee: number;
+  paid: number;
   tournament_id: number;
   team_id: number;
   match_date: string;
@@ -128,8 +130,9 @@ export type Match = {
 export async function getMatches(tournamentId: number, teamId: number): Promise<Match[]> {
   return (await q(
     `select m.id, m.tournament_id, m.team_id, m.match_date::text as match_date, m.opponent,
-            coalesce(m.venue, '') as venue, coalesce(m.home_away, 'Home') as home_away,
-            (select count(*) from match_players x where x.match_id = m.id)::int as picked
+            coalesce(m.venue, '') as venue, coalesce(m.home_away, 'Home') as home_away, coalesce(m.fee, 0)::float8 as fee,
+            (select count(*) from match_players x where x.match_id = m.id)::int as picked,
+            (select count(*) from match_players x where x.match_id = m.id and coalesce(x.paid, false))::int as paid
      from matches m where m.tournament_id = $1 and m.team_id = $2 order by m.match_date desc, m.id desc`,
     [tournamentId, teamId],
   )) as Match[];

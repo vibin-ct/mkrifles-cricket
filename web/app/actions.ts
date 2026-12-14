@@ -20,7 +20,8 @@ import {
 } from "@/lib/auth";
 import { clubName, clubTeamId } from "@/lib/club";
 import { ATTENDED } from "@/lib/me";
-import { notifyAll } from "@/lib/push";
+import { dayLabel } from "@/lib/format";
+import { notifyAll, notifyPlayers } from "@/lib/push";
 import { pushEndpointOk } from "@/lib/webpush";
 import { q, tx } from "@/lib/db";
 import { today } from "@/lib/rules";
@@ -261,16 +262,18 @@ export async function createMatch(f: FormData) {
   const opp = txt(f, "opponent", MAX.opponent);
   const venue = txt(f, "venue", MAX.venue);
   const back = `/team?t=${tour}&team=${team}`;
+  const fee = amount(s(f, "fee") || 0, MAX_FEE);
+  if (fee == null) redirect(withMsg(back, "err", `The match fee must be between £0 and £${MAX_FEE}.`));
   if (!opp) redirect(withMsg(back, "err", opp == null ? "Keep the opponent's name under 100 characters." : "Enter the opponent's name."));
   if (venue == null) redirect(withMsg(back, "err", "Keep the venue under 100 characters."));
   if (!isDate(date)) redirect(withMsg(back, "err", "Pick a date."));
   let mid = 0;
   try {
     const r = await q(
-      `insert into matches (tournament_id, team_id, match_date, opponent, venue, home_away, notes)
-       select $1, $2, $3::date, $4, $5, $6, ''
+      `insert into matches (tournament_id, team_id, match_date, opponent, venue, home_away, notes, fee)
+       select $1, $2, $3::date, $4, $5, $6, '', $7
        where exists (select 1 from tournaments where id = $1) and exists (select 1 from teams where id = $2) returning id`,
-      [tour, team, date, opp, venue, s(f, "home_away") === "Away" ? "Away" : "Home"],
+      [tour, team, date, opp, venue, s(f, "home_away") === "Away" ? "Away" : "Home", fee],
     );
     if (!r.length) redirect(withMsg(back, "err", "That tournament or team no longer exists."));
     mid = r[0].id;
@@ -293,13 +296,15 @@ export async function updateMatch(f: FormData) {
   // Return to the screen the edit came from (the match's Pick XI), only ever a Team page.
   const b = safeNext(s(f, "back"));
   const back = /^\/team([/?]|$)/.test(b) ? b : `/team?t=${tour}&team=${team}`;
+  const fee = amount(s(f, "fee") || 0, MAX_FEE);
+  if (fee == null) redirect(withMsg(back, "err", `The match fee must be between £0 and £${MAX_FEE}.`));
   if (!opp) redirect(withMsg(back, "err", opp == null ? "Keep the opponent's name under 100 characters." : "Enter the opponent's name."));
   if (venue == null) redirect(withMsg(back, "err", "Keep the venue under 100 characters."));
   if (!isDate(date)) redirect(withMsg(back, "err", "Pick a date."));
   try {
     await q(
-      "update matches set match_date = $1::date, opponent = $2, venue = $3, home_away = $4 where id = $5 and tournament_id = $6 and team_id = $7",
-      [date, opp, venue, s(f, "home_away") === "Away" ? "Away" : "Home", mid, tour, team],
+      "update matches set match_date = $1::date, opponent = $2, venue = $3, home_away = $4, fee = $8 where id = $5 and tournament_id = $6 and team_id = $7",
+      [date, opp, venue, s(f, "home_away") === "Away" ? "Away" : "Home", mid, tour, team, fee],
     );
   } catch (e) {
     if (unique(e)) redirect(withMsg(back, "err", "A match day against that opponent on that date already exists."));
@@ -323,11 +328,12 @@ export async function deleteMatch(f: FormData) {
 /** Most players a match day can have picked (the XI plus a few reserves); the screen itself stops at 11. */
 const XI_MAX = 15;
 
-export async function saveXI(mid: number, players: number[]): Promise<{ ok: boolean; error?: string }> {
+export async function saveXI(mid: number, players: number[]): Promise<{ ok: boolean; error?: string; notified?: number }> {
   await assertArea("team");
   const ids = idList(players);
   if (!posInt(mid)) return { ok: false, error: "This match day no longer exists." };
   if (ids.length > XI_MAX) return { ok: false, error: `Pick at most ${XI_MAX} players.` };
+  let added: number[] = [];
   const ok = await tx(async (t) => {
     if (!(await t("select 1 from matches where id = $1", [mid])).length) return false;
     const real = new Set((await t("select id from players where id = any($1::int[])", [ids])).map((r) => r.id as number));
@@ -337,11 +343,34 @@ export async function saveXI(mid: number, players: number[]): Promise<{ ok: bool
     const drop = [...have].filter((p) => !want.has(p));
     if (add.length) await t("insert into match_players (match_id, player_id) select $1, unnest($2::int[])", [mid, add]);
     if (drop.length) await t("delete from match_players where match_id = $1 and player_id = any($2::int[])", [mid, drop]);
+    added = add;
     return true;
   });
   if (!ok) return { ok: false, error: "This match day no longer exists." };
   done();
-  return { ok: true };
+  // Tell newly picked players, for matches today or later. Re-saving doesn't notify the same people again.
+  let notified = 0;
+  const m = (
+    await q(
+      `select m.match_date::text as match_date, m.opponent, coalesce(m.venue, '') as venue, m.home_away, t.name as team
+       from matches m join teams t on t.id = m.team_id where m.id = $1 and m.match_date >= $2::date`,
+      [mid, today()],
+    )
+  )[0] as { match_date: string; opponent: string; venue: string; home_away: string; team: string } | undefined;
+  if (m && added.length) {
+    try {
+      notified = (
+        await notifyPlayers(added, {
+          title: `You're picked: ${m.team} vs ${m.opponent}`,
+          body: `${dayLabel(m.match_date)} · ${m.home_away}${m.venue ? ` · ${m.venue}` : ""}`,
+          url: "/club/matches",
+        })
+      ).sent;
+    } catch {
+      // A failed notification never undoes the saved XI.
+    }
+  }
+  return { ok: true, notified };
 }
 
 // ---------------- Admin ----------------
@@ -1082,6 +1111,68 @@ export async function undoIPaid(f: FormData) {
     [posInt(s(f, "session")) ?? 0, p.id],
   );
   if (!r.length) redirect(withMsg(back, "err", "That payment was already confirmed by the nets manager."));
+  done();
+  redirect(withMsg(back, "msg", "Undone"));
+}
+
+// ---------------- Team: match fee payments ----------------
+/** Captain ticks Paid / unticks for picked players. Paid = the match fee in full; the captain's change always wins. */
+export async function saveMatchPayments(mid: number, rows: { id: number; paid: boolean }[]): Promise<{ ok: boolean; changed: number; error?: string }> {
+  await assertArea("team");
+  if (!posInt(mid) || !Array.isArray(rows) || rows.length > 100) return { ok: false, changed: 0, error: "Something went wrong. Reload and try again." };
+  const m = (await q("select coalesce(fee, 0)::float8 as fee from matches where id = $1", [mid]))[0];
+  if (!m) return { ok: false, changed: 0, error: "This match day no longer exists." };
+  const want = new Map<number, boolean>();
+  for (const r of rows) if (r && posInt(r.id)) want.set(r.id, Boolean(r.paid));
+  const cur = await q("select id, coalesce(paid, false) as paid from match_players where match_id = $1 and id = any($2::int[])", [mid, [...want.keys()]]);
+  const flip = cur.filter((r) => want.get(r.id as number) !== r.paid);
+  const on = flip.filter((r) => !r.paid).map((r) => r.id as number);
+  const off = flip.filter((r) => r.paid).map((r) => r.id as number);
+  if (on.length)
+    await q(
+      `update match_players set paid = true, amount_paid = $3, paid_date = $4::date, paid_by = 'captain', paid_marked_at = now()
+       where match_id = $1 and id = any($2::int[])`,
+      [mid, on, m.fee, today()],
+    );
+  if (off.length)
+    await q(
+      `update match_players set paid = false, amount_paid = 0, paid_date = null, paid_by = 'captain', paid_marked_at = now()
+       where match_id = $1 and id = any($2::int[])`,
+      [mid, off],
+    );
+  if (flip.length) done();
+  return { ok: true, changed: flip.length };
+}
+
+/** Player: "I've paid" for a match they were picked for, from match day. */
+export async function iPaidMatch(f: FormData) {
+  const back = "/club/payments";
+  const p = await meAsPlayer();
+  if (!p) redirect(withMsg(back, "err", "Your account isn't in a team yet."));
+  const r = await q(
+    `update match_players mp set paid = true, amount_paid = coalesce(m.fee, 0), paid_date = $3::date, paid_by = 'player', paid_marked_at = now()
+     from matches m
+     where m.id = mp.match_id and mp.match_id = $1 and mp.player_id = $2 and m.match_date <= $3::date
+       and coalesce(m.fee, 0) > 0 and not coalesce(mp.paid, false)
+     returning mp.id`,
+    [posInt(s(f, "match")) ?? 0, p.id, today()],
+  );
+  if (!r.length) redirect(withMsg(back, "err", "That match fee isn't due from you, or it's already paid."));
+  done();
+  redirect(withMsg(back, "msg", "Thanks! Marked as paid"));
+}
+
+/** Undo the player's own match "I've paid", while the captain hasn't changed it. */
+export async function undoIPaidMatch(f: FormData) {
+  const back = "/club/payments";
+  const p = await meAsPlayer();
+  if (!p) redirect(withMsg(back, "err", "Your account isn't in a team yet."));
+  const r = await q(
+    `update match_players set paid = false, amount_paid = 0, paid_date = null, paid_by = null, paid_marked_at = null
+     where match_id = $1 and player_id = $2 and paid_by = 'player' returning id`,
+    [posInt(s(f, "match")) ?? 0, p.id],
+  );
+  if (!r.length) redirect(withMsg(back, "err", "That payment was already confirmed by the captain."));
   done();
   redirect(withMsg(back, "msg", "Undone"));
 }

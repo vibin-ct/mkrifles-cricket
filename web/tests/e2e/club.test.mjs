@@ -233,3 +233,81 @@ test("signed-out visitors and waiting members can't open My Club", async () => {
   const page = await w.html("/club");
   assert.equal(new URL(page.location ?? "/x", BASE).pathname === "/pending" || /pending/.test(page.body), true);
 });
+
+// ---- Match fees ----
+const matchesMade = [];
+after(async () => {
+  for (const id of matchesMade) await admin.form("deleteMatch", { id, t: 1, team: 1 }, { page: "/team" });
+});
+async function match(date, opponent, fee) {
+  const r = await admin.form("createMatch", { tournament_id: 1, team_id: 1, match_date: date, opponent, venue: "", home_away: "Home", fee }, { page: "/team" });
+  assert.equal(r.status, 303, JSON.stringify(r));
+  const mid = Number(new URL(r.location, BASE).searchParams.get("m"));
+  assert.ok(mid > 0, r.err ?? "match created");
+  matchesMade.push(mid);
+  return mid;
+}
+const unq = (h) => h.replace(/<!-- -->/g, "").replace(/\\"/g, '"');
+
+test("match fees: picked players pay from match day; the captain's tracker and the player's I've paid stay in step", async () => {
+  const mid = await match(day(-1), `Fee Town ${tag}`, "10");
+  const future = await match(day(6), `Later Town ${tag}`, "10");
+  const xi = unq((await admin.html(`/team/xi?t=1&team=1&m=${mid}`)).body);
+  const benId = Number(/"id":(\d+),"name":"Ben Carter 2"/.exec(xi)?.[1]);
+  assert.ok(benId > 0, "Ben's player id");
+  for (const m of [mid, future]) {
+    const s = await admin.call("saveXI", [m, [benId]], { page: "/team/xi" });
+    assert.equal(s.value?.ok, true, JSON.stringify(s.value));
+    assert.equal(s.value?.notified, 0, "no phones signed up in tests");
+  }
+
+  // The player sees the played match's fee, not the future one's.
+  let pay = unq((await ben.html("/club/payments")).body);
+  assert.match(pay, /Match fees/);
+  assert.match(pay, new RegExp(`vs Fee Town ${tag}`));
+  assert.ok(!pay.includes(`Later Town ${tag}`), "nothing to pay before match day");
+  assert.match(unq((await ben.html("/club/matches")).body), /Match fees to pay £10\.00/);
+  assert.match((await ben.form("iPaidMatch", { match: future }, { page: "/club/payments" })).err ?? "", /isn't due/);
+  assert.match((await loner.form("iPaidMatch", { match: mid }, { page: "/club/payments" })).err ?? "", /isn't due/, "only picked players");
+
+  // Reminder job: needs the secret; finds Ben's unpaid fee.
+  assert.equal((await new Browser().get("/api/cron/reminders")).status, 401);
+  const cron = await fetch(`${BASE}/api/cron/reminders`, { headers: { authorization: "Bearer test-only-cron-secret-0123456789" } });
+  assert.equal(cron.status, 200);
+  assert.ok((await cron.json()).players >= 1, "Ben is due a reminder");
+
+  // Player pays: the captain's tracker shows it ticked, by player.
+  const paid = await ben.form("iPaidMatch", { match: mid }, { page: "/club/payments" });
+  assert.equal(paid.msg, "Thanks! Marked as paid");
+  let track = unq((await admin.html(`/team/payments?t=1&team=1&m=${mid}`)).body);
+  assert.match(track, /Match fee/);
+  const row = /"id":(\d+),"name":"Ben Carter 2","paid":true,"paid_by":"player"/.exec(track);
+  assert.ok(row, "ticked as paid by player in the tracker");
+  pay = unq((await ben.html("/club/payments")).body);
+  assert.match(pay, /No match fees to pay/);
+  assert.match(pay, /Match fees paid/);
+
+  // Captain unticks: back on the player's list, and the player can't undo the captain's change.
+  const off = await admin.call("saveMatchPayments", [mid, [{ id: Number(row[1]), paid: false }]], { page: "/team/payments" });
+  assert.equal(off.value?.changed, 1);
+  assert.match(unq((await ben.html("/club/payments")).body), /To pay £10\.00/);
+  assert.match((await ben.form("undoIPaidMatch", { match: mid }, { page: "/club/payments" })).err ?? "", /confirmed by the captain/);
+
+  // Captain marks all paid: the player has nothing to pay and no more reminders.
+  const all = await admin.call("saveMatchPayments", [mid, [{ id: Number(row[1]), paid: true }]], { page: "/team/payments" });
+  assert.equal(all.value?.changed, 1);
+  assert.match(unq((await ben.html("/club/payments")).body), /No match fees to pay/);
+  const again = await fetch(`${BASE}/api/cron/reminders`, { headers: { authorization: "Bearer test-only-cron-secret-0123456789" } });
+  const after2 = await again.json();
+  assert.equal(after2.sent, 0);
+
+  // With accounts-only mode on, only captains can change match payments (before that, Team is open as today).
+  assert.match((await admin.form("setAccounts", { on: "1" }, { page: "/admin" })).msg ?? "", /Accounts are on/);
+  try {
+    const nope = await ben.call("saveMatchPayments", [mid, [{ id: Number(row[1]), paid: false }]], { page: "/team/payments" });
+    assert.notEqual(nope.value?.ok, true);
+    assert.match(unq((await ben.html("/club/payments")).body), /No match fees to pay/, "still paid");
+  } finally {
+    await admin.form("setAccounts", { on: "0" }, { page: "/admin" });
+  }
+});

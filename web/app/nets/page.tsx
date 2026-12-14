@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { remindersIfDue } from "@/lib/reminders";
 import Link from "next/link";
 import QuerySelect from "@/components/QuerySelect";
 import Shell from "@/components/Shell";
@@ -11,6 +13,7 @@ import { today } from "@/lib/rules";
 export default async function SessionsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
   await requireArea("nets", "/nets");
+  after(() => remindersIfDue().catch(() => {})); // daily match-fee reminders, after the page is sent
   const teams = await getTeams();
   const team = pickTeam(teams, sp.team);
   if (!team)

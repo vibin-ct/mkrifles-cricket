@@ -105,7 +105,7 @@ test("a match day: create, pick the XI, edit, delete", async () => {
 
   const xi = Array.from({ length: 11 }, (_, i) => i + 1);
   const saved = await b.call("saveXI", [mid, xi], { page: "/team/xi" });
-  assert.deepEqual(saved.value, { ok: true });
+  assert.deepEqual(saved.value, { ok: true, notified: 0 });
   const page = await b.html(`/team/xi?t=${TOUR}&team=${T1}&m=${mid}`);
   assert.ok(page.body.includes("E2E Town"));
 

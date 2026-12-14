@@ -56,3 +56,13 @@ create index if not exists ix_session_replies_player_id on session_replies (play
 alter table session_players add column if not exists attended_by varchar(10);
 alter table session_players add column if not exists paid_by varchar(10);
 alter table session_players add column if not exists paid_marked_at timestamptz;
+-- Match fees: a fixed amount per player for each match, and who has paid it.
+alter table matches add column if not exists fee numeric(10,2);
+alter table match_players add column if not exists paid boolean;
+alter table match_players add column if not exists amount_paid numeric(10,2);
+alter table match_players add column if not exists paid_date date;
+alter table match_players add column if not exists paid_by varchar(10);
+alter table match_players add column if not exists paid_marked_at timestamptz;
+-- What reminder went to whom on which day, so nobody gets the same one twice in a day.
+create table if not exists notification_log (member_id int not null references members(id) on delete cascade,
+  kind varchar(20) not null, ref int not null, day date not null, primary key (member_id, kind, ref, day));

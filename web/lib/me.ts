@@ -156,3 +156,18 @@ export async function recentNets(p: MyPlayer): Promise<Recent[]> {
     state: !r.went ? "missed" : r.paid ? "paid" : r.fee > 0 ? "owes" : "free",
   }));
 }
+
+export type MatchFee = { id: number; match_date: string; opponent: string; team: string; fee: number; paid: boolean; paid_by: string | null };
+
+/** Match fees for games I was picked for, from match day on: what I owe, and what's been paid. */
+export async function myMatchFees(p: MyPlayer): Promise<{ owed: MatchFee[]; paid: MatchFee[] }> {
+  const rows = (await q(
+    `select m.id, m.match_date::text as match_date, m.opponent, t.name as team, coalesce(m.fee, 0)::float8 as fee,
+            coalesce(mp.paid, false) as paid, mp.paid_by
+     from match_players mp join matches m on m.id = mp.match_id join teams t on t.id = m.team_id
+     where mp.player_id = $1 and m.match_date <= $2::date and coalesce(m.fee, 0) > 0
+     order by m.match_date desc, m.id desc limit 40`,
+    [p.id, today()],
+  )) as MatchFee[];
+  return { owed: rows.filter((r) => !r.paid), paid: rows.filter((r) => r.paid).slice(0, 8) };
+}

@@ -8,7 +8,7 @@ import ConfirmSubmit from "./ConfirmSubmit";
 import { Chevron, More, Pencil, Trash } from "./Icons";
 import { DateBlock, Pill } from "./ui";
 
-type M = { id: number; match_date: string; opponent: string; venue: string; home_away: string; picked: number };
+type M = { id: number; match_date: string; opponent: string; venue: string; home_away: string; picked: number; fee?: number };
 
 /** One match day in the list: the whole card opens it (Pick XI). Edit and Delete live inside the match screen. */
 export default function MatchCard({ m, qs, past }: { m: M; qs: string; past: boolean }) {
@@ -41,6 +41,7 @@ export function MatchActions({ m, tour, team, back }: { m: M; tour: number; team
     if (v("opponent") !== m.opponent) changes.push(`Opponent: ${m.opponent} → ${v("opponent") || "(none)"}`);
     if (v("home_away") !== m.home_away) changes.push(`Home / Away: ${m.home_away} → ${v("home_away")}`);
     if (v("venue") !== m.venue) changes.push(`Venue: ${m.venue || "(none)"} → ${v("venue") || "(none)"}`);
+    if (Number(v("fee") || 0) !== Number(m.fee ?? 0)) changes.push(`Match fee: £${Number(m.fee ?? 0).toFixed(2)} → £${Number(v("fee") || 0).toFixed(2)}`);
     if (!changes.length) {
       e.preventDefault();
       setNote("Nothing has changed.");
@@ -146,6 +147,10 @@ export function MatchActions({ m, tour, team, back }: { m: M; tour: number; team
           <div>
             <label className="label" htmlFor={`ve-${m.id}`}>Venue (optional)</label>
             <input id={`ve-${m.id}`} name="venue" defaultValue={m.venue} className="field" />
+          </div>
+          <div>
+            <label className="label" htmlFor={`fe-${m.id}`}>Match fee per player (£)</label>
+            <input id={`fe-${m.id}`} name="fee" inputMode="decimal" defaultValue={m.fee ? Number(m.fee).toFixed(2) : ""} placeholder="0.00" className="field" />
           </div>
           {note && <p className="text-[15px] text-club-muted">{note}</p>}
           <div className="grid grid-cols-2 gap-2.5">

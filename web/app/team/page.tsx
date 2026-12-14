@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { remindersIfDue } from "@/lib/reminders";
 import { createMatch } from "@/app/actions";
 import MatchCard from "@/components/MatchCard";
 import Shell from "@/components/Shell";
@@ -12,6 +14,7 @@ import { teamContext } from "@/lib/teamctx";
 export default async function MatchDaysPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
   await requireArea("team", "/team");
+  after(() => remindersIfDue().catch(() => {})); // daily match-fee reminders, after the page is sent
   const { teams, tours, team, tour, qs } = await teamContext(sp);
   if (!team || !tour)
     return (
@@ -21,6 +24,8 @@ export default async function MatchDaysPage({ searchParams }: { searchParams: Pr
     );
   const matches = await getMatches(tour.id, team.id);
   const now = today();
+  // The last fee used for this team, so the captain rarely has to type it.
+  const lastFee = matches.find((x) => x.fee > 0)?.fee ?? 0;
 
   return (
     <Shell section="team" active="/team" qs={qs}>
@@ -53,6 +58,11 @@ export default async function MatchDaysPage({ searchParams }: { searchParams: Pr
           <div>
             <label className="label" htmlFor="ve">Venue (optional)</label>
             <input id="ve" name="venue" className="field" />
+          </div>
+          <div>
+            <label className="label" htmlFor="fe">Match fee per player (£)</label>
+            <input id="fe" name="fee" inputMode="decimal" defaultValue={lastFee ? lastFee.toFixed(2) : ""} placeholder="0.00" className="field" />
+            <p className="mt-1 text-[13px] text-club-muted">Each picked player sees it to pay from match day, in My Club › Payments.</p>
           </div>
           <button className="btn-primary">Create and pick XI</button>
         </form>

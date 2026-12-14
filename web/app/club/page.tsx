@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { remindersIfDue } from "@/lib/reminders";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { replyNets } from "@/app/actions";
@@ -12,6 +14,7 @@ import { myPlayer, myRows, mySeason, recentNets, toPay, upcomingNets, type Recen
 /** My Club › Nets: the next session stands out, later ones below, past ones greyed out (nothing to do). Only my own data. */
 export default async function ClubNetsPage() {
   await requireArea("app", "/club");
+  after(() => remindersIfDue().catch(() => {})); // daily match-fee reminders, after the page is sent
   const m = await getMember();
   if (!m) redirect("/me"); // shared-password visitors: Me explains how to get an account
   if (m.status !== "approved") redirect("/pending");

@@ -12,13 +12,30 @@ export function vapid(): Vapid | null {
 
 export type Notice = { title: string; body: string; url: string };
 
-/** Send a notification to every approved member's phones. Phones that have unsubscribed are forgotten. */
+/** Send a notification to every approved member's phones. */
 export async function notifyAll(n: Notice): Promise<{ sent: number; phones: number }> {
+  return sendTo(`m.status = 'approved'`, [], n);
+}
+
+/** Send to the approved members linked to these players (e.g. the picked XI). */
+export async function notifyPlayers(playerIds: number[], n: Notice): Promise<{ sent: number; phones: number }> {
+  if (!playerIds.length) return { sent: 0, phones: 0 };
+  return sendTo(`m.status = 'approved' and m.player_id = any($1::int[])`, [playerIds], n);
+}
+
+/** Send to these members (already checked by the caller). */
+export async function notifyMembers(memberIds: number[], n: Notice): Promise<{ sent: number; phones: number }> {
+  if (!memberIds.length) return { sent: 0, phones: 0 };
+  return sendTo(`m.status = 'approved' and m.id = any($1::int[])`, [memberIds], n);
+}
+
+/** Phones that have unsubscribed (404 / 410) are forgotten. `where` is a fixed string from this file, never user input. */
+async function sendTo(where: string, args: unknown[], n: Notice): Promise<{ sent: number; phones: number }> {
   const v = vapid();
   if (!v) return { sent: 0, phones: 0 };
   const subs = (await q(
-    `select s.id, s.endpoint, s.p256dh, s.auth from push_subscriptions s join members m on m.id = s.member_id
-     where m.status = 'approved'`,
+    `select s.id, s.endpoint, s.p256dh, s.auth from push_subscriptions s join members m on m.id = s.member_id where ${where}`,
+    args,
   )) as (PushSub & { id: number })[];
   const payload = JSON.stringify(n);
   const results = await Promise.allSettled(subs.map((s) => sendPush(s, payload, v)));

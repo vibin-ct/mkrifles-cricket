@@ -2,9 +2,11 @@ import { redirect } from "next/navigation";
 import Shell from "@/components/Shell";
 import { DateBlock, Empty, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
-import { dd, mon, shortDate } from "@/lib/format";
+import { dd, money, mon, plural, shortDate } from "@/lib/format";
 import { getMember } from "@/lib/members";
-import { myFixtures, myPlayer, myRows, mySeason, type Fixture } from "@/lib/me";
+import Link from "next/link";
+import { Chevron } from "@/components/Icons";
+import { myFixtures, myMatchFees, myPlayer, myRows, mySeason, type Fixture } from "@/lib/me";
 
 /** My Club › Matches: my team's games, whether the captain has picked me, and my match numbers. */
 export default async function ClubMatchesPage() {
@@ -20,13 +22,24 @@ export default async function ClubMatchesPage() {
         <Empty>You&apos;re not in a team yet. A club admin will add you.</Empty>
       </Shell>
     );
-  const [{ upcoming, played }, rows] = await Promise.all([myFixtures(p), myRows(p.id)]);
+  const [{ upcoming, played }, rows, fees] = await Promise.all([myFixtures(p), myRows(p.id), myMatchFees(p)]);
   const season = await mySeason(p, rows);
   const mine = played.filter((f) => f.played);
   const picked = upcoming.filter((f) => f.selected).length;
 
   return (
     <Shell section="club" eyebrow={`Hi ${first}`}>
+      {fees.owed.length > 0 && (
+        <Link href="/club/payments" className="glass flex items-center gap-3 px-4 py-3" style={{ borderColor: "rgba(251,191,36,.45)" }}>
+          <span className="flex-1">
+            <span className="block text-[16px] font-bold text-[#B45309] dark:text-[#FBBF24]">
+              Match fees to pay {money(fees.owed.reduce((t, r) => t + r.fee, 0))}
+            </span>
+            <span className="text-[13px] text-club-muted">{plural(fees.owed.length, "match", "matches")} · tap to see and mark paid</span>
+          </span>
+          <Chevron className="h-5 w-5 text-club-muted" />
+        </Link>
+      )}
       <SectionTitle right={season.year}>My matches</SectionTitle>
       <div className="grid grid-cols-2 gap-2.5">
         <Stat label="Games played" value={season.teamGames ? `${season.games} of ${season.teamGames}` : String(season.games)} />

@@ -16,6 +16,7 @@ const SUB: Record<Section, { href: string; label: string }[]> = {
     { href: "/team", label: "Match days" },
     { href: "/team/xi", label: "Pick XI" },
     { href: "/team/appearances", label: "Games played" },
+    { href: "/team/payments", label: "Payments" },
   ],
   admin: [],
   me: [],

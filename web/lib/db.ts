@@ -159,10 +159,21 @@ export const ENSURE: { name: string; sql: string }[] = [
   { name: "session_players.attended_by", sql: "alter table session_players add column if not exists attended_by varchar(10)" },
   { name: "session_players.paid_by", sql: "alter table session_players add column if not exists paid_by varchar(10)" },
   { name: "session_players.paid_marked_at", sql: "alter table session_players add column if not exists paid_marked_at timestamptz" },
+  { name: "matches.fee", sql: "alter table matches add column if not exists fee numeric(10,2)" },
+  { name: "match_players.paid", sql: "alter table match_players add column if not exists paid boolean" },
+  { name: "match_players.amount_paid", sql: "alter table match_players add column if not exists amount_paid numeric(10,2)" },
+  { name: "match_players.paid_date", sql: "alter table match_players add column if not exists paid_date date" },
+  { name: "match_players.paid_by", sql: "alter table match_players add column if not exists paid_by varchar(10)" },
+  { name: "match_players.paid_marked_at", sql: "alter table match_players add column if not exists paid_marked_at timestamptz" },
+  {
+    name: "notification_log",
+    sql: `create table if not exists notification_log (member_id int not null references members(id) on delete cascade,
+          kind varchar(20) not null, ref int not null, day date not null, primary key (member_id, kind, ref, day))`,
+  },
 ];
 
 /** Tables created by this app that hold private data (names checked against this fixed list, never user input). */
-const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions", "session_replies"];
+const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions", "session_replies", "notification_log"];
 
 async function ensureSchema(run: Q) {
   try {
