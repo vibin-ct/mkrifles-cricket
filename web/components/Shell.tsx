@@ -19,7 +19,10 @@ const SUB: Record<Section, { href: string; label: string }[]> = {
   ],
   admin: [],
   me: [],
-  club: [],
+  club: [
+    { href: "/club", label: "Nets" },
+    { href: "/club/matches", label: "Matches" },
+  ],
   fixtures: [],
 };
 const EYEBROW: Record<Section, string> = { nets: "Committee", team: "Captains", admin: "Admin", me: "My account", club: "MK Rifles CC", fixtures: "My team" };
@@ -62,8 +65,7 @@ export default function Shell({
 /** Bottom tab bar. Also shown on the password screens, so there is always a way back. */
 export async function TabBar({ section }: { section?: Section }) {
   // Before accounts (nobody signed in): the three tabs as today.
-  // Signed-in members: My Club first, then the areas their roles open, then Fixtures and Me while there is room (4 tabs max).
-  // Fixtures and Me are always one tap away from My Club.
+  // Signed-in members: My Club first, then the areas their roles open, then Me (5 tabs at most, for an admin).
   const [m, cfg] = await Promise.all([getMember(), getSettings()]);
   const personal = Boolean(m) || accountsOn(cfg);
   const ic = "h-[22px] w-[22px]";
@@ -80,7 +82,7 @@ export async function TabBar({ section }: { section?: Section }) {
   else if (!m || m.status !== "approved") tabs = ["me"];
   else {
     tabs = ["club", ...(["nets", "team", "admin"] as const).filter((g) => memberCan(m, g))];
-    for (const extra of ["fixtures", "me"] as const) if (tabs.length < 4) tabs.push(extra);
+    tabs.push("me"); // My Club holds both the Nets and Matches tabs, so no separate Fixtures tab
   }
   return (
     <nav className="glass-bar safe-bottom fixed inset-x-3 bottom-0 z-40 mx-auto mb-3 flex max-w-[536px] gap-1 rounded-3xl p-1.5 pb-1.5" aria-label="Main">

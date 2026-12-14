@@ -36,11 +36,14 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     );
 
   const edit = sp.edit === "1";
-  const [rows, all, others] = await Promise.all([
+  const [rows, all, others, replies] = await Promise.all([
     q(
       `select sp.id, p.name, coalesce(sp.attended, false) as attended, coalesce(sp.paid, false) as paid,
-              coalesce(sp.amount_paid, 0)::float8 as amount, sp.paid_date::text as paid_date
-       from session_players sp join players p on p.id = sp.player_id where sp.session_id = $1 order by p.name`,
+              coalesce(sp.amount_paid, 0)::float8 as amount, sp.paid_date::text as paid_date,
+              r.reply, sp.attended_by, sp.paid_by
+       from session_players sp join players p on p.id = sp.player_id
+       left join session_replies r on r.session_id = sp.session_id and r.player_id = sp.player_id
+       where sp.session_id = $1 order by p.name`,
       [s.id],
     ),
     allRows(team.id, { sessionId: s.id }),
@@ -51,7 +54,18 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
        order by (p.team_id = $1) desc, t.name, p.name`,
       [team.id, s.id],
     ),
+    // Players' replies: who said available / not, and how many in the team haven't answered.
+    q(
+      `select (select count(*) from session_replies where session_id = $1 and reply = 'in')::int as yes,
+              (select count(*) from session_replies where session_id = $1 and reply = 'out')::int as no,
+              (select string_agg(p.name, ', ' order by p.name) from session_replies r join players p on p.id = r.player_id
+                where r.session_id = $1 and r.reply = 'out') as "noNames",
+              (select count(*) from players p where p.team_id = $2 and p.active
+                and not exists (select 1 from session_replies r where r.session_id = $1 and r.player_id = p.id))::int as waiting`,
+      [s.id, team.id],
+    ),
   ]);
+  const rep = replies[0] as { yes: number; no: number; noNames: string | null; waiting: number };
   const card = summarise(s, all);
   const locked = card.completed && !edit;
 
@@ -92,6 +106,16 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         </div>
       </section>
 
+      {rep.yes + rep.no > 0 && (
+        <section className="glass flex flex-col gap-1 px-4 py-3">
+          <div className="text-[15px] font-semibold">
+            Replies: {rep.yes} available · {rep.no} not · {rep.waiting} no reply
+          </div>
+          <p className="text-[13px] text-club-muted">
+            Players who said available are added to the list below.{rep.noNames ? ` Not available: ${rep.noNames}.` : ""}
+          </p>
+        </section>
+      )}
       {locked && (
         <div className="glass flex items-center gap-3 px-4 py-3">
           <Lock className="h-5 w-5 shrink-0 text-club" />

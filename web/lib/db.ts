@@ -148,10 +148,21 @@ export const ENSURE: { name: string; sql: string }[] = [
           endpoint text not null unique, p256dh text not null, auth text not null, created_at timestamptz not null default now())`,
   },
   { name: "ix_push_subscriptions_member_id", sql: "create index if not exists ix_push_subscriptions_member_id on push_subscriptions (member_id)" },
+  {
+    name: "session_replies",
+    sql: `create table if not exists session_replies (session_id int not null references sessions(id) on delete cascade,
+          player_id int not null references players(id) on delete cascade, reply varchar(3) not null, at timestamptz not null default now(),
+          primary key (session_id, player_id))`,
+  },
+  { name: "ix_session_replies_player_id", sql: "create index if not exists ix_session_replies_player_id on session_replies (player_id)" },
+  // New columns on an existing table (nullable, so the Streamlit app's inserts still work).
+  { name: "session_players.attended_by", sql: "alter table session_players add column if not exists attended_by varchar(10)" },
+  { name: "session_players.paid_by", sql: "alter table session_players add column if not exists paid_by varchar(10)" },
+  { name: "session_players.paid_marked_at", sql: "alter table session_players add column if not exists paid_marked_at timestamptz" },
 ];
 
 /** Tables created by this app that hold private data (names checked against this fixed list, never user input). */
-const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions"];
+const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions", "session_replies"];
 
 async function ensureSchema(run: Q) {
   try {
@@ -159,7 +170,8 @@ async function ensureSchema(run: Q) {
       (
         await run(
           `select tablename::text as n from pg_tables where schemaname = current_schema()
-           union all select indexname::text from pg_indexes where schemaname = current_schema()`,
+           union all select indexname::text from pg_indexes where schemaname = current_schema()
+           union all select (table_name || '.' || column_name)::text from information_schema.columns where table_schema = current_schema()`,
         )
       ).map((r) => r.n as string),
     );

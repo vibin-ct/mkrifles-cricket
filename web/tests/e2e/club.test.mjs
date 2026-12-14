@@ -42,9 +42,9 @@ after(async () => {
 test("a new member gets their own new player, never someone else's history", async () => {
   const h = (await ben.html("/club")).body;
   assert.match(h, /Hi Ben/);
-  assert.match(h, /Next nets/);
-  assert.match(h, /My season/);
-  assert.match(h, /No nets sessions yet/, "the demo Ben Carter's history is not theirs");
+  assert.match(h, /Coming up/);
+  assert.match(h, /My nets/);
+  assert.match(h, /No nets sessions yet\./, "the demo Ben Carter's history is not theirs");
   assert.match((await ben.html("/me")).body, /1st XI/);
 });
 
@@ -65,30 +65,125 @@ test("what I owe matches my own nets records", async () => {
   assert.ok(!JSON.stringify(data).includes("scrypt$"), "no password hash");
   const owed = data.nets.reduce((t, n) => t + (n.attended && !n.paid ? Math.max(0, n.fee - n.amount_paid) : 0), 0);
   const h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
-  if (owed > 0) assert.match(h, new RegExp(`You owe £${owed.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`));
+  if (owed > 0) assert.match(h, new RegExp(`To pay £${owed.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`));
   else assert.match(h, /Nothing to pay/);
 });
 
-test("Fixtures: my team's games, no selections for games still to come", async () => {
-  const h = (await ben.html("/fixtures")).body;
+test("Matches tab: my team's games and my match numbers, apart from nets", async () => {
+  const h = (await ben.html("/club/matches")).body.replace(/<!-- -->/g, "");
+  assert.match(h, /My matches/);
+  assert.match(h, /Games played/);
+  assert.match(h, /Picked for/);
   assert.match(h, /Coming up/);
-  assert.match(h, /Played/);
-  assert.ok(!/\d+\/11 picked/.test(h), "no picked counts");
+  assert.ok(!/To pay|I&#x27;ve paid|I've paid/.test(h), "no nets payments on the Matches tab");
   const coming = h.slice(h.indexOf("Coming up"), h.indexOf(">Played<"));
   assert.ok(!coming.includes("You played"));
+  const old = await ben.html("/fixtures");
+  assert.equal(old.status, 307, "old Fixtures link goes to Matches");
 });
 
-test("the tab bar: players get My Club, Fixtures, Me; admins get My Club, Nets, Team, Admin", async () => {
+test("the tab bar: players get My Club and Me; admins get My Club, Nets, Team, Admin, Me", async () => {
   const nav = (h) => [...(h.match(/<nav[^>]*aria-label="Main"[\s\S]*?<\/nav>/)?.[0] ?? "").matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(nav((await ben.html("/club")).body), ["/club", "/fixtures", "/me"]);
-  assert.deepEqual(nav((await admin.html("/club")).body), ["/club", "/nets", "/team", "/admin"]);
-  assert.match((await admin.html("/club")).body, /href="\/fixtures"/, "Fixtures still one tap away for committee");
+  assert.deepEqual(nav((await ben.html("/club")).body), ["/club", "/me"]);
+  assert.deepEqual(nav((await admin.html("/club")).body), ["/club", "/nets", "/team", "/admin", "/me"]);
+  const h = (await ben.html("/club")).body;
+  assert.match(h, /href="\/club\/matches"/, "Nets and Matches tabs on My Club");
 });
+
+// ---- Replies and "I've paid" ----
+const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toLocaleDateString("en-CA"); };
+async function session(date, venue) {
+  const r = await admin.call("saveSession", [{ team_id: 1, session_date: date, venue, fee: 7, notes: "", players: [] }], { page: "/nets/session" });
+  assert.equal(r.value?.ok, true, JSON.stringify(r.value));
+  sessions.push(r.value.id);
+  return r.value.id;
+}
+const sessions = [];
+after(async () => {
+  for (const id of sessions) await admin.form("deleteSession", { id, team: 1 }, { page: "/nets" });
+});
+
+test("players reply Available / Not available; the nets manager sees it", async () => {
+  const sid = await session(day(5), `Reply nets ${tag}`);
+  let h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  assert.match(h, new RegExp(`Reply nets ${tag}`));
+  assert.match(h, /0 available · 0 not/);
+
+  const yes = await ben.form("replyNets", { session: sid, reply: "in" }, { page: "/club" });
+  assert.equal(yes.msg, "You're in. See you there!");
+  h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  assert.match(h, /1 available · 0 not/);
+  assert.match(h, /✓ Available/);
+  let att = (await admin.html(`/nets/attendance?team=1&s=${sid}`)).body.replace(/<!-- -->/g, "");
+  assert.match(att, /Replies: 1 available · 0 not/);
+  assert.match(att, /Ben Carter 2/, "available players join the list");
+  assert.match(att, /Said available/);
+
+  const no = await ben.form("replyNets", { session: sid, reply: "out" }, { page: "/club" });
+  assert.equal(no.msg, "Thanks for letting us know");
+  att = (await admin.html(`/nets/attendance?team=1&s=${sid}`)).body.replace(/<!-- -->/g, "");
+  assert.match(att, /Replies: 0 available · 1 not/);
+  assert.match(att, /Not available: Ben Carter 2/);
+
+  const bad = await ben.form("replyNets", { session: sid, reply: "maybe" }, { page: "/club" });
+  assert.match(bad.err ?? "", /Tap Available/);
+  // Someone not in 1st XI can't answer a 1st XI session.
+  const other = await loner.form("replyNets", { session: sid, reply: "in" }, { page: "/club" });
+  assert.match(other.err ?? "", /isn't one of yours/);
+  // Signed-out visitors can't either.
+  const anon = await new Browser().form("replyNets", { session: sid, reply: "in" }, { page: "/club" });
+  assert.notEqual(anon.msg, "You're in. See you there!");
+});
+
+test("I've paid marks came + paid by the player; undo; the manager's change wins", async () => {
+  const sid = await session(day(-3), `Paid nets ${tag}`);
+  const early = await ben.form("iPaid", { session: await session(day(9), `Later nets ${tag}`) }, { page: "/club" });
+  assert.match(early.err ?? "", /on the day of the session/);
+  await ben.form("replyNets", { session: sid, reply: "in" }, { page: "/club" }).then((r) => assert.match(r.err ?? "", /already happened/));
+
+  // Put on the list by the manager, not yet paid: shows under To pay.
+  const add = await admin.call("addSessionPlayers", [sid, [await benPlayer(sid)]], { page: "/nets/attendance" });
+  assert.equal(add.value?.ok, true, JSON.stringify(add.value));
+  let h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  assert.match(h, /To pay £7\.00/);
+
+  const paid = await ben.form("iPaid", { session: sid }, { page: "/club" });
+  assert.equal(paid.msg, "Thanks! Marked as paid");
+  h = (await ben.html("/club")).body.replace(/<!-- -->/g, "");
+  assert.match(h, /Paid · by you/);
+  assert.match(h, /Nothing to pay/);
+  let att = (await admin.html(`/nets/attendance?team=1&s=${sid}`)).body.replace(/<!-- -->/g, "");
+  assert.match(att, /by player/);
+
+  const undo = await ben.form("undoIPaid", { session: sid }, { page: "/club" });
+  assert.equal(undo.msg, "Undone");
+  assert.match((await ben.html("/club")).body.replace(/<!-- -->/g, ""), /To pay £7\.00/);
+
+  // Pays again, then the manager unticks it: the manager wins and the player can't undo the manager's change.
+  await ben.form("iPaid", { session: sid }, { page: "/club" });
+  const row = /"id":(\d+),"name":"Ben Carter 2"/.exec(att.replace(/\\"/g, '"'));
+  assert.ok(row, "Ben's attendance row id");
+  const save = await admin.call("saveAttendance", [sid, [{ id: Number(row[1]), attended: true, paid: false, amount: null, paid_date: null }]], { page: "/nets/attendance" });
+  assert.equal(save.value?.changed, 1);
+  att = (await admin.html(`/nets/attendance?team=1&s=${sid}`)).body.replace(/<!-- -->/g, "");
+  assert.ok(!/by player/.test(att));
+  const late = await ben.form("undoIPaid", { session: sid }, { page: "/club" });
+  assert.match(late.err ?? "", /confirmed by the nets manager/);
+  assert.match((await ben.html("/club")).body.replace(/<!-- -->/g, ""), /To pay £7\.00/);
+});
+
+/** Ben's player id, from the "Add a player who came" list on the attendance screen. */
+async function benPlayer(sid) {
+  const h = (await admin.html(`/nets/attendance?team=1&s=${sid}`)).body.replace(/\\"/g, '"');
+  const x = /"id":(\d+),"name":"Ben Carter 2","team"/.exec(h);
+  assert.ok(x, "Ben Carter 2's player id");
+  return Number(x[1]);
+}
 
 test("a member in the club team sees club sessions, and nobody's data but their own", async () => {
   const h = (await loner.html("/club")).body;
-  assert.match(h, /My season/);
-  assert.ok(!h.includes("You owe"));
+  assert.match(h, /My nets/);
+  assert.ok(!h.includes("To pay"));
   const data = await (await loner.get("/api/me/export")).json();
   assert.equal(data.player.team, "MK Rifles CC");
   assert.deepEqual(data.nets, []);
@@ -106,7 +201,7 @@ test("signed-out visitors and waiting members can't open My Club", async () => {
   const v = new Browser();
   const r = await v.html("/club");
   assert.ok([307, 200].includes(r.status));
-  assert.ok(!/Hi |My season/.test(r.body));
+  assert.ok(!/Hi |My nets/.test(r.body));
   const w = new Browser();
   await w.form("register", { name: "Wait Ing", email: `wait.${tag}@club.test`, password: "club-pass-123" }, { page: "/register" });
   made.push(await idOf(`wait.${tag}@club.test`));

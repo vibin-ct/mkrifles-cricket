@@ -298,7 +298,7 @@ test("every approval creates a player: in the club by default, or the team the a
   assert.ok(opts["1st XI"], "other teams can be picked");
   assert.match((await admin.form("decideMember", { id: cid, decision: "approve" }, { page: "/admin" })).msg ?? "", /Approved Player clubby/);
   assert.equal(await teamPill(c), "MK Rifles CC");
-  assert.match((await c.html("/club")).body, /My season/);
+  assert.match((await c.html("/club")).body, /My nets/);
 
   const { b: f } = await register("firsty");
   const fid = await memberId("firsty");

@@ -10,8 +10,8 @@ import { saveFailed } from "@/lib/version";
 import { toast } from "./Flash";
 import { Metric, Pill } from "./ui";
 
-export type EditRow = { id: number; name: string; attended: boolean; paid: boolean; amount: number; paid_date: string | null };
-type R = { id: number; name: string; attended: boolean; paid: boolean; amount: string; paid_date: string | null };
+export type EditRow = { id: number; name: string; attended: boolean; paid: boolean; amount: number; paid_date: string | null; reply?: string | null; attended_by?: string | null; paid_by?: string | null };
+type R = { id: number; name: string; attended: boolean; paid: boolean; amount: string; paid_date: string | null; reply?: string | null; attended_by?: string | null; paid_by?: string | null };
 
 const PILL: Record<string, string> = { [PENDING]: "due", [PART]: "part", [PAID]: "paid", [NO_FEE]: "grey", [ABSENT]: "grey", [ABSENT_PAID]: "blue", [UPCOMING]: "blue" };
 
@@ -234,7 +234,16 @@ export default function AttendanceEditor({
                 <div className="truncate text-[17px] font-semibold">{r.name}</div>
                 <div className="text-[13px] text-club-muted">
                   {c.status === PART ? `Part paid · ${money(c.outstanding)} due` : c.status === PENDING ? `Owes ${money(c.outstanding)}` : c.status}
+                  {/* Who set it: the player's own reply / "I've paid", or the manager. The manager's change always wins. */}
+                  {r.paid && r.paid_by === "player" && base.find((b) => b.id === r.id)?.paid && <span className="font-semibold text-club"> · by player</span>}
                 </div>
+                {(r.reply || r.attended_by === "player") && (
+                  <div className="text-[12px] text-club-muted">
+                    {r.reply === "in" ? "Said available" : r.reply === "out" ? "Said not available" : ""}
+                    {r.reply && r.attended_by === "player" ? " · " : ""}
+                    {r.attended_by === "player" && !r.reply ? "Added by player" : ""}
+                  </div>
+                )}
               </div>
               <Box on={r.attended} label={`${r.name} came`} onClick={() => set(i, { attended: !r.attended })} />
               <Box on={r.paid} label={`${r.name} paid`} onClick={() => set(i, { paid: !r.paid, amount: !r.paid ? r.amount : r.amount === fee.toFixed(2) ? "" : r.amount })} />

@@ -47,3 +47,12 @@ create table if not exists audit_log (id serial primary key, at timestamptz not 
 create table if not exists push_subscriptions (id serial primary key, member_id int not null references members(id) on delete cascade,
   endpoint text not null unique, p256dh text not null, auth text not null, created_at timestamptz not null default now());
 create index if not exists ix_push_subscriptions_member_id on push_subscriptions (member_id);
+-- Players' replies to a nets session: 'in' (available) or 'out' (not available).
+create table if not exists session_replies (session_id int not null references sessions(id) on delete cascade,
+  player_id int not null references players(id) on delete cascade, reply varchar(3) not null, at timestamptz not null default now(),
+  primary key (session_id, player_id));
+create index if not exists ix_session_replies_player_id on session_replies (player_id);
+-- Who set Came / Paid: 'player' (I've paid, Available) or 'manager'. Empty for rows from before accounts.
+alter table session_players add column if not exists attended_by varchar(10);
+alter table session_players add column if not exists paid_by varchar(10);
+alter table session_players add column if not exists paid_marked_at timestamptz;

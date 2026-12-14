@@ -103,7 +103,7 @@ export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: 
   if (!team || (i.id != null && !editId)) return { ok: false, error: "Something went wrong. Reload and try again." };
   if (!isDate(i.session_date)) return { ok: false, error: "Pick a date." };
   const players = idList(i.players);
-  if (!players.length) return { ok: false, error: "Select at least one player." };
+  // Players are optional: their Available replies fill the list.
   const fee = amount(i.fee ?? 0, MAX_FEE);
   if (fee == null) return { ok: false, error: `The fee must be between £0 and £${MAX_FEE}.` };
   const venue = clean(i.venue, MAX.venue);
@@ -238,7 +238,9 @@ export async function saveAttendance(sid: number, rows: AttRow[]): Promise<{ ok:
   }
   if (upd.length) {
     await q(
-      `update session_players sp set attended = v.att, paid = v.paid, amount_paid = v.amt, paid_date = v.pdt
+      `update session_players sp set attended = v.att, paid = v.paid, amount_paid = v.amt, paid_date = v.pdt,
+              attended_by = case when coalesce(sp.attended, false) is distinct from v.att then 'manager' else sp.attended_by end,
+              paid_by = case when (coalesce(sp.paid, false), coalesce(sp.amount_paid, 0)::float8) is distinct from (v.paid, v.amt) then 'manager' else sp.paid_by end
        from (select unnest($1::int[]) as id, unnest($2::bool[]) as att, unnest($3::bool[]) as paid,
                     unnest($4::float8[]) as amt, unnest($5::date[]) as pdt) v
        where sp.id = v.id and sp.session_id = $6`,
@@ -976,4 +978,98 @@ export async function removePushSubscription(endpoint: unknown): Promise<{ ok: b
   if (!m || typeof endpoint !== "string") return { ok: false };
   await q("delete from push_subscriptions where member_id = $1 and endpoint = $2", [m.id, endpoint]);
   return { ok: true };
+}
+
+// ---------------- Player: replies and "I've paid" ----------------
+// The player always comes from the signed-in account, never from the form.
+
+async function meAsPlayer(): Promise<{ id: number; team_id: number } | null> {
+  const m = await getMember();
+  if (!m || m.status !== "approved" || !m.player_id) return null;
+  return ((await q("select id, team_id from players where id = $1", [m.player_id]))[0] as { id: number; team_id: number }) ?? null;
+}
+
+/** A session this player may answer or pay for: their team's, or one they've been put on. */
+async function mySession(p: { id: number; team_id: number }, sid: number) {
+  return (
+    await q(
+      `select s.id, s.session_date::text as session_date, coalesce(s.fee, 0)::float8 as fee from sessions s
+       where s.id = $1 and (s.team_id = $2 or exists (select 1 from session_players x where x.session_id = s.id and x.player_id = $3))`,
+      [sid, p.team_id, p.id],
+    )
+  )[0] as { id: number; session_date: string; fee: number } | undefined;
+}
+
+/** Available / Not available for an upcoming session. Available puts them on the session list ("by player");
+ *  Not available takes them off, unless the manager has already ticked them as came or paid. */
+export async function replyNets(f: FormData) {
+  const back = "/club";
+  const p = await meAsPlayer();
+  if (!p) redirect(withMsg(back, "err", "Your account isn't in a team yet."));
+  const sid = posInt(s(f, "session")) ?? 0;
+  const reply = s(f, "reply");
+  if (reply !== "in" && reply !== "out") redirect(withMsg(back, "err", "Tap Available or Not available."));
+  const ses = await mySession(p, sid);
+  if (!ses) redirect(withMsg(back, "err", "That session isn't one of yours."));
+  if (ses.session_date < today()) redirect(withMsg(back, "err", "That session has already happened."));
+  await q(
+    `insert into session_replies (session_id, player_id, reply) values ($1, $2, $3)
+     on conflict (session_id, player_id) do update set reply = excluded.reply, at = now()`,
+    [sid, p.id, reply],
+  );
+  if (reply === "in")
+    await q(
+      `insert into session_players (session_id, player_id, attended, paid, amount_paid, attended_by)
+       values ($1, $2, false, false, 0, 'player') on conflict (session_id, player_id) do nothing`,
+      [sid, p.id],
+    );
+  else
+    await q(
+      `delete from session_players where session_id = $1 and player_id = $2
+         and not coalesce(attended, false) and not coalesce(paid, false) and coalesce(amount_paid, 0) = 0`,
+      [sid, p.id],
+    );
+  done();
+  redirect(withMsg(back, "msg", reply === "in" ? "You're in. See you there!" : "Thanks for letting us know"));
+}
+
+/** "I've paid" on the day of the session or after: marks them as came and paid in full, labelled "by player".
+ *  The nets manager can change it; their change wins. */
+export async function iPaid(f: FormData) {
+  const back = "/club";
+  const p = await meAsPlayer();
+  if (!p) redirect(withMsg(back, "err", "Your account isn't in a team yet."));
+  const ses = await mySession(p, posInt(s(f, "session")) ?? 0);
+  if (!ses) redirect(withMsg(back, "err", "That session isn't one of yours."));
+  if (ses.session_date > today()) redirect(withMsg(back, "err", "You can mark it paid on the day of the session."));
+  await q(
+    `insert into session_players (session_id, player_id, attended, paid, amount_paid, paid_date, attended_by, paid_by, paid_marked_at)
+     values ($1, $2, true, true, $3, $4::date, 'player', 'player', now())
+     on conflict (session_id, player_id) do update set
+       attended = true,
+       attended_by = case when coalesce(session_players.attended, false) then session_players.attended_by else 'player' end,
+       paid = true, amount_paid = greatest(coalesce(session_players.amount_paid, 0), $3), paid_date = $4::date,
+       paid_by = 'player', paid_marked_at = now()
+     where not coalesce(session_players.paid, false)`,
+    [ses.id, p.id, ses.fee, today()],
+  );
+  done();
+  redirect(withMsg(back, "msg", "Thanks! Marked as paid"));
+}
+
+/** Undo the player's own "I've paid" (only while it's still theirs, not after the manager has changed it). */
+export async function undoIPaid(f: FormData) {
+  const back = "/club";
+  const p = await meAsPlayer();
+  if (!p) redirect(withMsg(back, "err", "Your account isn't in a team yet."));
+  const r = await q(
+    `update session_players set paid = false, amount_paid = 0, paid_date = null, paid_by = null, paid_marked_at = null,
+       attended = case when attended_by = 'player' then false else attended end,
+       attended_by = case when attended_by = 'player' then null else attended_by end
+     where session_id = $1 and player_id = $2 and paid_by = 'player' returning id`,
+    [posInt(s(f, "session")) ?? 0, p.id],
+  );
+  if (!r.length) redirect(withMsg(back, "err", "That payment was already confirmed by the nets manager."));
+  done();
+  redirect(withMsg(back, "msg", "Undone"));
 }
