@@ -1,8 +1,8 @@
-import Link from "next/link";
+import DueList from "@/components/DueList";
 import Shell from "@/components/Shell";
 import TeamPickers from "@/components/TeamPickers";
 import AppearancesList from "@/components/AppearancesList";
-import { Empty, Metric, Pill, SectionTitle } from "@/components/ui";
+import { Empty, Metric, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { getAppearances, getMatches, getPlayers } from "@/lib/data";
 import { today } from "@/lib/rules";
@@ -44,18 +44,11 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
         <Metric label="Due a game" value={due.length} tone={due.length ? "amber" : undefined} />
       </div>
       {due.length > 0 && (
-        <section className="glass flex flex-wrap items-center gap-1.5 px-4 py-3">
-          <span className="mr-1 text-[15px] font-semibold">Due a game:</span>
-          {due.map((r) =>
-            next ? (
-              <Link key={r.id} href={`/team/xi${qs}&m=${next.id}&p=${r.id}`} aria-label={`Pick ${r.name} for vs ${next.opponent}`} className="transition active:scale-95">
-                <Pill kind="part">{r.name} ›</Pill>
-              </Link>
-            ) : (
-              <Pill key={r.id} kind="part">{r.name}</Pill>
-            ),
-          )}
-        </section>
+        <DueList
+          people={due.map((r) => ({ id: r.id, name: r.name }))}
+          hrefFor={next ? Object.fromEntries(due.map((r) => [r.id, `/team/xi${qs}&m=${next.id}&p=${r.id}`])) : {}}
+          next={next ? `vs ${next.opponent}` : undefined}
+        />
       )}
       <SectionTitle right={`Out of ${played} played`}>Games per player</SectionTitle>
       {rows.length === 0 ? (

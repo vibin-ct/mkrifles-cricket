@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deleteMatch, updateMatch } from "@/app/actions";
 import { dayLabel, dd, mon } from "@/lib/format";
 import ConfirmSubmit from "./ConfirmSubmit";
-import { Chevron, Pencil, Trash } from "./Icons";
+import { Chevron, More, Pencil, Trash } from "./Icons";
 import { DateBlock, Pill } from "./ui";
 
 type M = { id: number; match_date: string; opponent: string; venue: string; home_away: string; picked: number };
@@ -49,39 +49,79 @@ export function MatchActions({ m, tour, team, back }: { m: M; tour: number; team
     if (!window.confirm(`Save these changes to the match vs ${m.opponent}?\n\n${changes.join("\n")}`)) e.preventDefault();
   };
 
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Close the menu on any tap outside it, or Escape.
+  useEffect(() => {
+    if (!menu) return;
+    const off = (e: Event) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    document.addEventListener("pointerdown", off);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", off);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
+
+  const item = "flex w-full items-center gap-2.5 px-4 py-3 text-left text-[15px] font-medium transition hover:bg-club/5 active:bg-club/10";
+
   return (
-    <section className="glass overflow-hidden">
-      <div className="flex items-center gap-1 py-1.5 pl-4 pr-2">
-        <div className="min-w-0 flex-1 truncate text-[13px] text-club-muted">
-          {m.home_away}
-          {m.venue ? ` · ${m.venue}` : ""}
+    <section className={`glass ${menu ? "relative z-40" : ""}`}>
+      <div className="flex items-center gap-2 py-2 pl-4 pr-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-semibold uppercase tracking-wide text-club-muted">Match details</div>
+          <div className="truncate text-[15px]">
+            {m.home_away}
+            {m.venue ? ` · ${m.venue}` : ""}
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditing((x) => !x);
-            setNote("");
-          }}
-          aria-expanded={editing}
-          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[15px] font-semibold text-club transition ${editing ? "bg-club/10" : "hover:bg-club/5"}`}
-        >
-          <Pencil className="h-4 w-4" /> Edit
-        </button>
-        <form action={deleteMatch}>
-          <input type="hidden" name="id" value={m.id} />
-          <input type="hidden" name="t" value={tour} />
-          <input type="hidden" name="team" value={team} />
-          <ConfirmSubmit
-            message={`Delete the match day vs ${m.opponent}? The picked XI is deleted too.`}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[15px] font-semibold text-club-red transition hover:bg-club-red/10"
+        <div ref={menuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setMenu((x) => !x)}
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            aria-label="Match options"
+            className={`flex h-10 w-10 items-center justify-center rounded-full text-club-ink2 transition ${menu ? "bg-club/10" : "hover:bg-club/5"}`}
           >
-            <Trash className="h-4 w-4" /> Delete
-          </ConfirmSubmit>
-        </form>
+            <More className="h-5 w-5" />
+          </button>
+          {menu && (
+            <div
+              role="menu"
+              className="animate-rise absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-2xl border border-[rgba(17,66,50,0.08)] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.18)] dark:border-[rgba(255,255,255,0.08)] dark:bg-[#17291F]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  setEditing(true);
+                  setNote("");
+                }}
+                className={item}
+              >
+                <Pencil className="h-[18px] w-[18px] text-club-muted" /> Edit match details
+              </button>
+              <form action={deleteMatch} className="border-t border-club/10 dark:border-[rgba(255,255,255,0.06)]">
+                <input type="hidden" name="id" value={m.id} />
+                <input type="hidden" name="t" value={tour} />
+                <input type="hidden" name="team" value={team} />
+                <ConfirmSubmit message={`Delete the match day vs ${m.opponent}? The picked XI is deleted too.`} className={`${item} text-club-red`}>
+                  <Trash className="h-[18px] w-[18px]" /> Delete match day
+                </ConfirmSubmit>
+              </form>
+            </div>
+          )}
+        </div>
       </div>
 
       {editing && (
-        <form action={updateMatch} onSubmit={confirmSave} onChange={() => setNote("")} className="animate-rise flex flex-col gap-3 border-t border-club/10 px-4 pb-4 pt-3">
+        <form action={updateMatch} onSubmit={confirmSave} onChange={() => setNote("")} className="animate-rise flex flex-col gap-3 border-t border-club/10 px-4 pb-4 pt-3 dark:border-[rgba(255,255,255,0.06)]">
+          <div className="text-[15px] font-semibold">Edit match details</div>
           <input type="hidden" name="id" value={m.id} />
           <input type="hidden" name="t" value={tour} />
           <input type="hidden" name="team" value={team} />
