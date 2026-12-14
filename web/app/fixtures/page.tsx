@@ -19,7 +19,7 @@ export default async function FixturesPage() {
   if (!p)
     return (
       <Shell section="fixtures">
-        <Empty>YouYour account isn&apos;t linked to a player yet, so we don&apos;t know your team. A club admin will link it.apos;re not in a team yet. A club admin will add you.</Empty>
+        <Empty>You&apos;re not in a team yet. A club admin will add you.</Empty>
       </Shell>
     );
   const { upcoming, played } = await myFixtures(p);

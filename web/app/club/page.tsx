@@ -22,7 +22,7 @@ export default async function ClubPage() {
     return (
       <Shell section="club" eyebrow={`Hi ${first}`}>
         <Empty>
-          YouYour account isn&apos;t linked to a player yet. A club admin will link it, then your nets, matches and payments show here.apos;re not in a team yet. A club admin will add you, then your nets, matches and payments show here.
+          You&apos;re not in a team yet. A club admin will add you, then your nets, matches and payments show here.
         </Empty>
         <QuickLinks />
       </Shell>
