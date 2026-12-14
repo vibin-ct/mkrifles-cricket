@@ -1,0 +1,95 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { playerOptions, updateMember } from "@/app/actions";
+
+export type PlayerOpt = { id: number; name: string; team: string };
+type Flags = { is_captain: boolean; is_nets: boolean; is_admin: boolean };
+
+export function Roles({ m }: { m?: Flags }) {
+  const box = (name: string, label: string, help: string, on?: boolean) => (
+    <label className="flex items-center gap-3 rounded-xl px-1 py-1.5">
+      <input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5 accent-[#14B8A6]" />
+      <span className="flex-1">
+        <span className="block text-[15px] font-semibold">{label}</span>
+        <span className="block text-[13px] text-club-muted">{help}</span>
+      </span>
+    </label>
+  );
+  return (
+    <fieldset className="flex flex-col">
+      <legend className="label">Extra access (everyone gets their own area)</legend>
+      {box("captain", "Captain", "Team: match days, Pick XI", m?.is_captain)}
+      {box("nets", "Nets manager", "Nets: sessions, attendance, payments", m?.is_nets)}
+      {box("admin", "Admin", "Everything, including approving members", m?.is_admin)}
+    </fieldset>
+  );
+}
+
+/** Player picker; fetches the club's player list the first time it's shown. */
+export function PlayerPick({ selected, current }: { selected: number | null; current?: PlayerOpt | null }) {
+  const [players, setPlayers] = useState<PlayerOpt[] | null>(null);
+  useEffect(() => {
+    playerOptions().then(setPlayers, () => setPlayers([]));
+  }, []);
+  // Until the list arrives, keep the current link so saving early changes nothing.
+  const list = players ?? (current ? [current] : []);
+  return (
+    <div>
+      <label className="label">Linked player (their nets and match history)</label>
+      <select key={players ? "all" : "loading"} name="player_id" defaultValue={selected ?? ""} className="field">
+        <option value="">{players ? "Not linked" : current ? "Not linked" : "Loading players…"}</option>
+        {list.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} · {p.team}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** A member's edit form, drawn only when its row is opened (each one carries the whole player list). */
+export function MemberEdit({ m, current }: { m: Flags & { id: number; player_id: number | null }; current: PlayerOpt | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const d = ref.current?.closest("details");
+    if (!d) return setOpen(true);
+    const on = () => d.open && setOpen(true);
+    on();
+    d.addEventListener("toggle", on);
+    return () => d.removeEventListener("toggle", on);
+  }, []);
+  return (
+    <div ref={ref}>
+      {open && (
+        <form action={updateMember} className="flex flex-col gap-3">
+          <input type="hidden" name="id" value={m.id} />
+          <PlayerPick selected={m.player_id} current={current} />
+          <Roles m={m} />
+          <button className="btn-primary">Save</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Approval card's player link: shows the suggested match; the full list is drawn only if they choose "Change". */
+export function ApprovePick({ guess }: { guess: PlayerOpt | null }) {
+  const [open, setOpen] = useState(false);
+  const g = guess;
+  if (open) return <PlayerPick selected={guess?.id ?? null} current={guess} />;
+  return (
+    <div>
+      <span className="label">Linked player (their nets and match history)</span>
+      <input type="hidden" name="player_id" value={guess?.id ?? ""} />
+      <div className="flex items-center gap-2 rounded-xl bg-club/[0.06] px-3 py-2.5">
+        <span className="flex-1 text-[15px]">{g ? `${g.name} · ${g.team}` : "Not linked"}</span>
+        <button type="button" onClick={() => setOpen(true)} className="text-[15px] font-semibold text-club">
+          {g ? "Change" : "Choose"}
+        </button>
+      </div>
+    </div>
+  );
+}

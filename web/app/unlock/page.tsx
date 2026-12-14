@@ -2,7 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { unlock } from "@/app/actions";
 import { Lock } from "@/components/Icons";
+import { redirect } from "next/navigation";
 import { TabBar } from "@/components/Shell";
+import { getSettings } from "@/lib/auth";
+import { accountsOn } from "@/lib/members";
+import { safeNext } from "@/lib/validate";
 
 const NAME: Record<string, string> = { app: "MK Rifles Cricket Club", nets: "Nets", admin: "Admin" };
 const HELP: Record<string, string> = {
@@ -15,6 +19,8 @@ export default async function UnlockPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const area = ["app", "nets", "admin"].includes(sp.area) ? sp.area : "app";
   const next = sp.next || "/";
+  // Once everyone has their own account, the shared passwords are gone: send people to sign in.
+  if (accountsOn(await getSettings())) redirect(`/signin?next=${encodeURIComponent(safeNext(next))}`);
   return (
     <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col justify-center px-4 py-10 pb-32">
       <div className="glass animate-rise flex flex-col items-center gap-3.5 rounded-[28px] px-5 py-7 text-center">
@@ -40,6 +46,10 @@ export default async function UnlockPage({ searchParams }: { searchParams: Promi
           <p className="text-[13px] text-club-muted">Locks again after 30 minutes without activity.</p>
         )}
       </div>
+      <p className="mt-3 text-center text-[15px] text-club-muted">
+        Have your own account?{" "}
+        <Link href={`/signin?next=${encodeURIComponent(safeNext(next))}`} className="font-semibold text-club">Sign in</Link>
+      </p>
       {area === "nets" && (
         <Link href="/team" className="btn-ghost mx-auto mt-4">
           Go to Team instead

@@ -5,6 +5,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { q, tx } from "./db";
 import { COOKIE, cookieOpts, fresh, read, sign, type Area, type Sess } from "./session";
+import { accountsOn, getMember, homeFor, memberCan } from "./members";
+
+/** Areas a page or action can need. "team" = Pick XI etc.; before accounts it was open to anyone with the app. */
+export type Gate = Area | "team";
 
 /* Passwords: scrypt (N=16384, r=8, p=1, 32 bytes) with a random salt, stored as "scrypt$salt$hash".
    Same format as the Streamlit app, so both apps accept the same passwords. */
@@ -94,22 +98,39 @@ export async function grant(sess: Sess, area: Area, cfg?: Record<string, string>
   sess.g = { ...sess.g, [area]: fingerprint(area, cfg ?? (await loadSettings())) };
 }
 
-export async function isUnlocked(area: Area): Promise<boolean> {
+export async function isUnlocked(gate: Gate): Promise<boolean> {
   const cfg = await getSettings();
+  const m = await getMember();
+  // A signed-in, approved member with the right switch always gets in.
+  if (memberCan(m, gate)) return true;
+  // Accounts-only mode: nothing else counts (shared passwords are off).
+  if (accountsOn(cfg)) return false;
+  // Before accounts: the old shared passwords. Team is open to anyone who can open the app.
+  const area: Area = gate === "team" ? "app" : gate;
   if (!(await lockOn(area, cfg))) return true;
   const s = await getSess();
   return Boolean(s[area]) && s.g?.[area] === fingerprint(area, cfg);
 }
 
 /** For pages: send the visitor to the unlock screen if this area is locked. */
-export async function requireArea(area: Area, next: string) {
-  if (area !== "app") await requireArea("app", next);
-  if (!(await isUnlocked(area))) redirect(`/unlock?area=${area}&next=${encodeURIComponent(next)}`);
+export async function requireArea(gate: Gate, next: string) {
+  if (accountsOn(await getSettings())) {
+    const m = await getMember();
+    if (!m) redirect(`/signin?next=${encodeURIComponent(next)}`);
+    if (m.status !== "approved") redirect("/pending");
+    if (!memberCan(m, gate)) redirect(`${homeFor(m)}?err=${encodeURIComponent("You don't have access to that page.")}`);
+    return;
+  }
+  if (gate !== "app") await requireArea("app", next);
+  if (!(await isUnlocked(gate))) {
+    const area = gate === "team" ? "app" : gate;
+    redirect(`/unlock?area=${area}&next=${encodeURIComponent(next)}`);
+  }
 }
 
 /** For server actions: refuse the write unless the area is unlocked (hiding a button is not enough). */
-export async function assertArea(area: Area) {
-  if (!(await isUnlocked("app")) || !(await isUnlocked(area))) throw new Error("Locked. Please unlock and try again.");
+export async function assertArea(gate: Gate) {
+  if (!(await isUnlocked("app")) || !(await isUnlocked(gate))) throw new Error("Locked. Please unlock and try again.");
 }
 
 /*

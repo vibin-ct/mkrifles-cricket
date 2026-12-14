@@ -10,7 +10,7 @@ import { teamContext } from "@/lib/teamctx";
 
 export default async function AppearancesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("app", "/team/appearances");
+  await requireArea("team", "/team/appearances");
   const { teams, tours, team, tour, qs } = await teamContext(sp);
   if (!team || !tour)
     return (

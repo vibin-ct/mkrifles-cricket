@@ -27,3 +27,19 @@ create table if not exists settings (name varchar(50) primary key, value text de
 -- Wrong-password counts per area + visitor (IP stored only as a hash), so the limit holds across server instances.
 create table if not exists login_attempts (key varchar(120) primary key, fails int not null default 0,
   locked_until timestamptz, updated_at timestamptz not null default now());
+-- Personal accounts (Phase 1). Email is stored lower-case. Status: pending | approved | rejected.
+-- Role switches: captain (Team), nets (Nets), admin (everything). session_version goes up to sign a member out everywhere.
+create table if not exists members (id serial primary key, email varchar(254) not null unique, name varchar(100) not null,
+  phone varchar(30) not null default '', pw_hash text not null, status varchar(10) not null default 'pending',
+  is_captain boolean not null default false, is_nets boolean not null default false, is_admin boolean not null default false,
+  player_id int references players(id) on delete set null, session_version int not null default 1,
+  created_at timestamptz not null default now(), decided_at timestamptz, decided_by int, last_seen_at timestamptz);
+create index if not exists ix_members_player_id on members (player_id);
+create index if not exists ix_members_status on members (status);
+-- One-time password reset links (only a hash of the link is kept).
+create table if not exists reset_tokens (token_hash char(64) primary key, member_id int not null references members(id) on delete cascade,
+  expires_at timestamptz not null, used_at timestamptz, created_by int);
+create index if not exists ix_reset_tokens_member_id on reset_tokens (member_id);
+-- Who approved, changed or removed whom, and when. Ids only.
+create table if not exists audit_log (id serial primary key, at timestamptz not null default now(), actor_id int,
+  action varchar(40) not null, target_id int, detail text not null default '');

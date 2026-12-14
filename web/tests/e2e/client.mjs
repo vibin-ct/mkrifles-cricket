@@ -13,7 +13,7 @@ function findActions() {
   const names = [...fs.readFileSync("app/actions.ts", "utf8").matchAll(/^export async function (\w+)/gm)].map((m) => m[1]);
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".js") ? [path.join(d, e.name)] : []));
   for (const f of walk(".next/server")) {
-    const ids = [...fs.readFileSync(f, "utf8").matchAll(/\(0,\w+\.\w+\)\(\w+,"([0-9a-f]{40,42})",null\)/g)].map((m) => m[1]);
+    const ids = [...fs.readFileSync(f, "utf8").matchAll(/\(0,[\w$]+\.[\w$]+\)\([\w$]+,"([0-9a-f]{40,42})",null\)/g)].map((m) => m[1]);
     if (ids.length === names.length) return Object.fromEntries(names.map((n, i) => [n, ids[i]]));
   }
   throw new Error("Couldn't find the server-action ids in .next; run `npm run build` first");

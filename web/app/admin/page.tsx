@@ -17,16 +17,21 @@ import {
 import { RolePicker, TeamSelect } from "@/components/AdminFields";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import PlayerEdit from "@/components/PlayerEdit";
+import { AccountsSwitch, MemberAdmin, memberData } from "@/components/MemberAdmin";
 import ScrollToSection from "@/components/ScrollToSection";
 import Shell from "@/components/Shell";
 import { Lock, Pencil, Plus, Trash, Unlock } from "@/components/Icons";
 import { Pill } from "@/components/ui";
+import Link from "next/link";
 import { getSettings, lockOn, requireArea } from "@/lib/auth";
+import { accountsOn, getMember, hasAdminMember } from "@/lib/members";
 import { q } from "@/lib/db";
 import { getTeams, getTournaments, type Team } from "@/lib/data";
 
 const ROLE_NAME: Record<string, string> = { bat: "Batter", ball: "Bowler", both: "All-rounder" };
 const JUMP = [
+  { id: "approvals", label: "Approvals" },
+  { id: "members", label: "Members" },
   { id: "teams", label: "Teams" },
   { id: "players", label: "Players" },
   { id: "tournaments", label: "Tournaments" },
@@ -37,7 +42,7 @@ type PlayerRow = { id: number; team_id: number; team: string; name: string; cont
 
 export default async function AdminPage() {
   await requireArea("admin", "/admin");
-  const [teams, tours, cfg, players, counts] = await Promise.all([
+  const [teams, tours, cfg, players, counts, me, hasAdmin, members] = await Promise.all([
     getTeams(),
     getTournaments(),
     getSettings(),
@@ -47,7 +52,12 @@ export default async function AdminPage() {
        from players p join teams t on t.id = p.team_id order by coalesce(p.active, true) desc, t.name, p.name`,
     ) as Promise<PlayerRow[]>,
     q("select team_id, count(*)::int as n from players where coalesce(active, true) group by team_id"),
+    getMember(),
+    hasAdminMember(),
+    memberData(),
   ]);
+  // Loaded here with everything else (not inside the sections), so the page arrives in one piece after a save.
+  const meAdmin = me?.status === "approved" && me.is_admin;
   const perTeam = new Map(counts.map((r) => [r.team_id as number, r.n as number]));
   const unlocked = new Set((cfg.teams_unlocked ?? "").split(",").filter(Boolean).map(Number)); // teams allowed to be removed
   const active = players.filter((p) => p.active).length;
@@ -65,6 +75,8 @@ export default async function AdminPage() {
           </a>
         ))}
       </nav>
+
+      <MemberAdmin data={members} />
 
       {/* ---------- Teams ---------- */}
       <section id="teams" className="glass scroll-mt-4 overflow-hidden">
@@ -255,7 +267,7 @@ Teams stay locked so they can't be deleted by mistake.`}
       </section>
 
       {/* ---------- Passwords ---------- */}
-      <Access cfg={cfg} />
+      <Access cfg={cfg} meAdmin={meAdmin} hasAdmin={hasAdmin} />
     </Shell>
   );
 }
@@ -319,7 +331,7 @@ function Row({
   );
 }
 
-async function Access({ cfg }: { cfg: Record<string, string> }) {
+async function Access({ cfg, meAdmin, hasAdmin }: { cfg: Record<string, string>; meAdmin: boolean; hasAdmin: boolean }) {
   const [netsOn, appOn] = await Promise.all([lockOn("nets", cfg), lockOn("app", cfg)]);
   const areas = [
     { id: "nets", title: "Nets password", help: "Committee members use this for sessions, attendance and payments.", on: netsOn, set: Boolean(cfg.nets_pw) },
@@ -328,6 +340,14 @@ async function Access({ cfg }: { cfg: Record<string, string> }) {
   return (
     <section id="access" className="flex scroll-mt-4 flex-col gap-4">
       <h2 className="h2 px-1 pt-1">Passwords</h2>
+      {!hasAdmin && (
+        <div className="glass flex flex-col gap-2 p-4">
+          <h3 className="text-[17px] font-semibold">Set up your admin account</h3>
+          <p className="text-[15px] text-club-muted">One-time step before the club moves to personal accounts. Uses the admin password.</p>
+          <Link href="/setup" className="btn-primary">Create the first admin</Link>
+        </div>
+      )}
+      <AccountsSwitch on={accountsOn(cfg)} meAdmin={meAdmin} />
       {areas.map((a) => (
         <div key={a.id} className="glass flex flex-col gap-3 p-4">
           <div className="flex items-center gap-2">

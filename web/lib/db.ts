@@ -76,6 +76,7 @@ async function make(): Promise<DB> {
     await pg.waitReady;
     await pg.exec(fs.readFileSync(path.join(process.cwd(), "lib", "schema.sql"), "utf8"));
     const wrap = (c: any): Q => async (t, p = []) => (await c.query(t, arrayParams(p))).rows as Row[];
+    await ensureSchema(wrap(pg)); // same check as on Supabase, so tests cover it
     return { query: wrap(pg), tx: (fn) => pg.transaction((t: any) => fn(wrap(t))) as any };
   }
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
@@ -119,7 +120,32 @@ export const ENSURE: { name: string; sql: string }[] = [
   { name: "ix_session_players_player_id", sql: "create index if not exists ix_session_players_player_id on session_players (player_id)" },
   { name: "ix_match_players_player_id", sql: "create index if not exists ix_match_players_player_id on match_players (player_id)" },
   { name: "ix_matches_team_id", sql: "create index if not exists ix_matches_team_id on matches (team_id)" },
+  // Personal accounts (Phase 1).
+  {
+    name: "members",
+    sql: `create table if not exists members (id serial primary key, email varchar(254) not null unique, name varchar(100) not null,
+          phone varchar(30) not null default '', pw_hash text not null, status varchar(10) not null default 'pending',
+          is_captain boolean not null default false, is_nets boolean not null default false, is_admin boolean not null default false,
+          player_id int references players(id) on delete set null, session_version int not null default 1,
+          created_at timestamptz not null default now(), decided_at timestamptz, decided_by int, last_seen_at timestamptz)`,
+  },
+  { name: "ix_members_player_id", sql: "create index if not exists ix_members_player_id on members (player_id)" },
+  { name: "ix_members_status", sql: "create index if not exists ix_members_status on members (status)" },
+  {
+    name: "reset_tokens",
+    sql: `create table if not exists reset_tokens (token_hash char(64) primary key, member_id int not null references members(id) on delete cascade,
+          expires_at timestamptz not null, used_at timestamptz, created_by int)`,
+  },
+  { name: "ix_reset_tokens_member_id", sql: "create index if not exists ix_reset_tokens_member_id on reset_tokens (member_id)" },
+  {
+    name: "audit_log",
+    sql: `create table if not exists audit_log (id serial primary key, at timestamptz not null default now(), actor_id int,
+          action varchar(40) not null, target_id int, detail text not null default '')`,
+  },
 ];
+
+/** Tables created by this app that hold private data (names checked against this fixed list, never user input). */
+const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log"];
 
 async function ensureSchema(run: Q) {
   try {
@@ -132,6 +158,14 @@ async function ensureSchema(run: Q) {
       ).map((r) => r.n as string),
     );
     for (const e of ENSURE) if (!have.has(e.name)) await run(e.sql);
+    // Lock the tables this app creates away from Supabase's public web API, as the Streamlit app does for its
+    // own tables. The app connects as the tables' owner, so its own queries are not affected.
+    const off = await run(
+      `select c.relname::text as n from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = current_schema() and c.relkind = 'r' and not c.relrowsecurity and c.relname = any($1::text[])`,
+      [LOCKED],
+    );
+    for (const r of off) await run(`alter table "${r.n as string}" enable row level security`);
   } catch (e) {
     console.error("ensureSchema failed:", (e as Error).message);
   }

@@ -30,19 +30,29 @@ const b64 = (bytes: Uint8Array) =>
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 export async function sign(s: Sess): Promise<string> {
+  return signData(s);
+}
+
+/** Sign any small JSON value (used for both cookies). */
+export async function signData(s: unknown): Promise<string> {
   const body = b64(enc.encode(JSON.stringify(s)));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await key(), enc.encode(body)));
   return `${body}.${b64(sig)}`;
 }
 
 export async function read(v: string | undefined): Promise<Sess> {
+  return (await readData(v)) as Sess;
+}
+
+/** Read a value made by signData; {} when missing, tampered with or not an object. */
+export async function readData(v: string | undefined): Promise<Record<string, unknown>> {
   if (!v || !v.includes(".")) return {};
   const [body, sig] = v.split(".");
   try {
     const ok = await crypto.subtle.verify("HMAC", await key(), unb64(sig), enc.encode(body));
     if (!ok) return {};
     const s = JSON.parse(new TextDecoder().decode(unb64(body)));
-    return typeof s === "object" && s && !Array.isArray(s) ? (s as Sess) : {};
+    return typeof s === "object" && s && !Array.isArray(s) ? (s as Record<string, unknown>) : {};
   } catch {
     return {};
   }
@@ -78,3 +88,11 @@ export const cookieOpts = {
   path: "/",
   maxAge: MAX_AGE_S,
 };
+
+/* Personal accounts: a separate cookie holding the member's id, their session version (a password
+   reset or removal bumps it, signing them out everywhere) and when they last typed their password
+   (admins must have done so recently before changing roles or removing members). */
+export const MEMBER_COOKIE = "mkr_member";
+export const MEMBER_MAX_AGE_S = 180 * 24 * 60 * 60; // 6 months, renewed on every visit
+export type MemberToken = { m: number; v: number; x?: number };
+export const memberCookieOpts = { ...cookieOpts, maxAge: MEMBER_MAX_AGE_S };

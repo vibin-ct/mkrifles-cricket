@@ -22,6 +22,25 @@ import { q, tx } from "@/lib/db";
 import { today } from "@/lib/rules";
 import type { Area } from "@/lib/session";
 import { amount, clean, idList, isDate, MAX, MAX_AMOUNT, MAX_FEE, posInt, safeNext } from "@/lib/validate";
+import {
+  accountsOn,
+  audit,
+  clearMemberCookie,
+  getMember,
+  hasAdminMember,
+  isEmail,
+  limitKey,
+  memberCan,
+  newResetLink,
+  normEmail,
+  PW_MAX,
+  PW_MIN,
+  recentlyConfirmed,
+  resetTarget,
+  setMemberCookie,
+  tokenHash,
+  visitorIp,
+} from "@/lib/members";
 
 // Every value below comes from the browser, so each is checked here: ids must be whole numbers,
 // text has a length cap, money a range. All SQL uses $1-style parameters, never pasted-in values.
@@ -33,11 +52,13 @@ const withMsg = (path: string, key: "msg" | "err", text: string) =>
 const unique = (e: unknown) => /unique|duplicate/i.test(String((e as Error)?.message ?? e));
 const done = () => revalidatePath("/", "layout");
 
+
 // ---------------- unlock / lock ----------------
 export async function unlock(f: FormData) {
   const area = s(f, "area") as Area;
   if (!["app", "nets", "admin"].includes(area)) redirect("/");
   const next = safeNext(s(f, "next") || "/");
+  if (accountsOn(await getSettings())) redirect(`/signin?next=${encodeURIComponent(next)}`); // shared passwords are off
   const pw = String(f.get("password") ?? "");
   const back = `/unlock?area=${area}&next=${encodeURIComponent(next)}`;
   // Vercel puts the real visitor address in x-real-ip / first x-forwarded-for entry.
@@ -219,7 +240,7 @@ export async function saveAttendance(sid: number, rows: AttRow[]): Promise<{ ok:
 
 // ---------------- Team ----------------
 export async function createMatch(f: FormData) {
-  await assertArea("app");
+  await assertArea("team");
   const tour = id(f, "tournament_id");
   const team = id(f, "team_id");
   const date = s(f, "match_date");
@@ -248,7 +269,7 @@ export async function createMatch(f: FormData) {
 }
 
 export async function updateMatch(f: FormData) {
-  await assertArea("app");
+  await assertArea("team");
   const mid = id(f, "id");
   const tour = id(f, "t");
   const team = id(f, "team");
@@ -275,7 +296,7 @@ export async function updateMatch(f: FormData) {
 }
 
 export async function deleteMatch(f: FormData) {
-  await assertArea("app");
+  await assertArea("team");
   const mid = id(f, "id");
   await tx(async (t) => {
     await t("delete from match_players where match_id = $1", [mid]);
@@ -289,7 +310,7 @@ export async function deleteMatch(f: FormData) {
 const XI_MAX = 15;
 
 export async function saveXI(mid: number, players: number[]): Promise<{ ok: boolean; error?: string }> {
-  await assertArea("app");
+  await assertArea("team");
   const ids = idList(players);
   if (!posInt(mid)) return { ok: false, error: "This match day no longer exists." };
   if (ids.length > XI_MAX) return { ok: false, error: `Pick at most ${XI_MAX} players.` };
@@ -543,4 +564,305 @@ export async function changePassword(f: FormData) {
   await writeSess(sess);
   done();
   redirect(withMsg(ADMIN("access"), "msg", "Password changed"));
+}
+
+// ---------------- Personal accounts ----------------
+// Every check happens here on the server; the screens only show what each person may do.
+
+const pwProblem = (pw: string, again?: string) =>
+  pw.length < PW_MIN ? `Use at least ${PW_MIN} characters.` : pw.length > PW_MAX ? `Use at most ${PW_MAX} characters.` : again !== undefined && pw !== again ? "The two passwords don't match." : null;
+// Comparing against a dummy hash when the email is unknown takes as long as a real check, so timing
+// can't reveal which emails have accounts.
+let dummyHash: string | undefined;
+const dummy = () => (dummyHash ??= hashPw("not-a-real-password"));
+
+export async function signIn(f: FormData) {
+  const email = normEmail(f.get("email"));
+  const pw = String(f.get("password") ?? "");
+  const next = safeNext(s(f, "next") || "");
+  const back = `/signin?${new URLSearchParams({ ...(next !== "/" ? { next } : {}), email }).toString()}`;
+  const ipKey = limitKey("signin-ip", await visitorIp());
+  const acctKey = limitKey("signin-acct", email);
+  const wait = (await throttle(ipKey)) ?? (await throttle(acctKey));
+  if (wait) redirect(withMsg(back, "err", wait));
+  const r = email && pw.length <= PW_MAX ? await q("select id, pw_hash, session_version, status from members where email = $1", [email]) : [];
+  const m = r[0];
+  const ok = checkPw(pw, m?.pw_hash ?? dummy()) && Boolean(m);
+  if (!ok) {
+    await recordFail(ipKey);
+    await recordFail(acctKey);
+    redirect(withMsg(back, "err", "Wrong email or password."));
+  }
+  await clearFails(acctKey);
+  await setMemberCookie(m.id, m.session_version, true);
+  if (m.status !== "approved") redirect("/pending");
+  redirect(next !== "/" ? next : "/");
+}
+
+export async function register(f: FormData) {
+  const name = txt(f, "name", MAX.name);
+  const email = normEmail(f.get("email"));
+  const phone = txt(f, "phone", 30);
+  const pw = String(f.get("password") ?? "");
+  const keep = new URLSearchParams({ name: name ?? "", email, phone: phone ?? "" }).toString();
+  const back = `/register?${keep}`;
+  if (!name) redirect(withMsg(back, "err", name == null ? "Keep your name under 100 characters." : "Enter your full name."));
+  if (!isEmail(email)) redirect(withMsg(back, "err", "Enter a valid email address."));
+  if (phone == null || (phone && !/^[+\d][\d ()-]{6,}$/.test(phone))) redirect(withMsg(back, "err", "Enter a valid phone number, or leave it empty."));
+  const bad = pwProblem(pw);
+  if (bad) redirect(withMsg(back, "err", bad));
+  // At most a few requests per visitor in a short time, so nobody can flood the approvals list.
+  const ipKey = limitKey("register-ip", await visitorIp());
+  const wait = await throttle(ipKey);
+  if (wait) redirect(withMsg(back, "err", wait));
+  await recordFail(ipKey);
+  let row: { id: number; session_version: number } | undefined;
+  try {
+    row = (await q("insert into members (email, name, phone, pw_hash) values ($1, $2, $3, $4) returning id, session_version", [email, name, phone, hashPw(pw)]))[0] as typeof row;
+  } catch (e) {
+    if (unique(e)) redirect(withMsg(`/signin?email=${encodeURIComponent(email)}`, "err", "This email already has an account. Sign in, or ask an admin for a reset link."));
+    throw e;
+  }
+  await setMemberCookie(row!.id, row!.session_version, true);
+  redirect("/pending");
+}
+
+export async function signOut() {
+  await clearMemberCookie();
+  redirect("/signin");
+}
+
+export async function changeMyPassword(f: FormData) {
+  const m = await getMember();
+  if (!m) redirect("/signin?next=/me");
+  const cur = String(f.get("current") ?? "");
+  const pw = String(f.get("new") ?? "");
+  const r = await q("select pw_hash from members where id = $1", [m.id]);
+  if (!checkPw(cur, r[0]?.pw_hash)) redirect(withMsg("/me", "err", "Your current password is wrong."));
+  const bad = pwProblem(pw, String(f.get("again") ?? ""));
+  if (bad) redirect(withMsg("/me", "err", bad));
+  // A new password signs every other device out; this one stays signed in.
+  const v = await q("update members set pw_hash = $1, session_version = session_version + 1 where id = $2 returning session_version", [hashPw(pw), m.id]);
+  await setMemberCookie(m.id, v[0].session_version, true);
+  await audit(m.id, "password_changed", m.id);
+  redirect(withMsg("/me", "msg", "Password changed. Other devices are signed out."));
+}
+
+/** Set a new password from a one-time reset link sent by an admin. */
+export async function resetWithLink(f: FormData) {
+  const token = s(f, "token");
+  const back = `/reset/${encodeURIComponent(token)}`;
+  const target = await resetTarget(token);
+  if (!target) redirect(withMsg("/signin", "err", "This reset link has expired or was already used. Ask an admin for a new one."));
+  const pw = String(f.get("new") ?? "");
+  const bad = pwProblem(pw, String(f.get("again") ?? ""));
+  if (bad) redirect(withMsg(back, "err", bad));
+  const v = await tx(async (t) => {
+    const used = await t("update reset_tokens set used_at = now() where token_hash = $1 and used_at is null and expires_at > now() returning member_id", [tokenHash(token)]);
+    if (!used.length) return null;
+    return t("update members set pw_hash = $1, session_version = session_version + 1 where id = $2 returning id, session_version, status", [hashPw(pw), target.id]);
+  });
+  if (!v?.length) redirect(withMsg("/signin", "err", "This reset link has expired or was already used. Ask an admin for a new one."));
+  await setMemberCookie(v[0].id, v[0].session_version, true);
+  await audit(target.id, "password_reset", target.id);
+  redirect(withMsg(v[0].status === "approved" ? "/" : "/pending", "msg", "New password saved. You're signed in."));
+}
+
+/** Type your password again before sensitive admin actions. */
+export async function confirmPassword(f: FormData) {
+  const m = await getMember();
+  if (!m) redirect("/signin");
+  const next = safeNext(s(f, "next") || "/admin");
+  const key = limitKey("confirm-acct", m.email);
+  const wait = await throttle(key);
+  if (wait) redirect(withMsg(`/confirm?next=${encodeURIComponent(next)}`, "err", wait));
+  const r = await q("select pw_hash, session_version from members where id = $1", [m.id]);
+  if (!checkPw(String(f.get("password") ?? ""), r[0]?.pw_hash)) {
+    await recordFail(key);
+    redirect(withMsg(`/confirm?next=${encodeURIComponent(next)}`, "err", "Wrong password."));
+  }
+  await clearFails(key);
+  await setMemberCookie(m.id, r[0].session_version, true);
+  redirect(next);
+}
+
+/** One-time set-up of the first admin account, using the existing admin password. Closed once an admin account exists. */
+export async function setupFirstAdmin(f: FormData) {
+  if (await hasAdminMember()) redirect(withMsg("/signin", "err", "Set-up is already done. Sign in instead."));
+  const keep = new URLSearchParams({ name: s(f, "name"), email: normEmail(f.get("email")) }).toString();
+  const back = `/setup?${keep}`;
+  const ipKey = limitKey("setup-ip", await visitorIp());
+  const wait = await throttle(ipKey);
+  if (wait) redirect(withMsg(back, "err", wait));
+  const key = String(f.get("admin_password") ?? "");
+  const cfg = await getSettings();
+  if (!(key.length <= MAX.password && (checkPw(key, cfg.admin_pw) || recoveryOk(key)))) {
+    await recordFail(ipKey);
+    redirect(withMsg(back, "err", "The admin password is wrong."));
+  }
+  const name = txt(f, "name", MAX.name);
+  const email = normEmail(f.get("email"));
+  const pw = String(f.get("password") ?? "");
+  if (!name) redirect(withMsg(back, "err", "Enter your full name."));
+  if (!isEmail(email)) redirect(withMsg(back, "err", "Enter a valid email address."));
+  const bad = pwProblem(pw, String(f.get("again") ?? ""));
+  if (bad) redirect(withMsg(back, "err", bad));
+  await clearFails(ipKey);
+  const r = await q(
+    `insert into members (email, name, pw_hash, status, is_captain, is_nets, is_admin, decided_at)
+     values ($1, $2, $3, 'approved', true, true, true, now())
+     on conflict (email) do update set name = excluded.name, pw_hash = excluded.pw_hash, status = 'approved',
+       is_captain = true, is_nets = true, is_admin = true, decided_at = now(), session_version = members.session_version + 1
+     returning id, session_version`,
+    [email, name, hashPw(pw)],
+  );
+  await audit(r[0].id, "setup_first_admin", r[0].id);
+  await setMemberCookie(r[0].id, r[0].session_version, true);
+  done();
+  redirect(withMsg("/admin?tab=approvals", "msg", "You're the first admin. Approve the committee next."));
+}
+
+/** Who is doing an admin action (null = someone using the old shared admin password). Sensitive changes need a recent password. */
+async function adminActor(needConfirm: boolean, back: string): Promise<number | null> {
+  await assertArea("admin");
+  const m = await getMember();
+  if (memberCan(m, "admin")) {
+    if (needConfirm && !(await recentlyConfirmed())) redirect(`/confirm?next=${encodeURIComponent(back)}`);
+    return m!.id;
+  }
+  return null;
+}
+const roleFlags = (f: FormData) => ({ captain: f.get("captain") === "on", nets: f.get("nets") === "on", admin: f.get("admin") === "on" });
+const flagText = (r: { captain: boolean; nets: boolean; admin: boolean }) => [r.captain && "captain", r.nets && "nets", r.admin && "admin"].filter(Boolean).join(",") || "player";
+
+/** Approve or reject a request. Approving can link the account to a player and switch on extra access. */
+export async function decideMember(f: FormData) {
+  const back = "/admin?tab=approvals";
+  const id = posInt(s(f, "id")) ?? 0;
+  const decision = s(f, "decision");
+  // Only an explicit Approve or Reject counts: a form sent without saying which (e.g. the keyboard's Go key) does nothing.
+  if (decision !== "approve" && decision !== "reject") redirect(withMsg(back, "err", "Tap Approve or Reject."));
+  const approve = decision === "approve";
+  const roles = roleFlags(f);
+  const extra = approve && (roles.captain || roles.nets || roles.admin);
+  const actor = await adminActor(extra, back);
+  const player = posInt(s(f, "player_id"));
+  const r = approve
+    ? await q(
+        `update members set status = 'approved', is_captain = $2, is_nets = $3, is_admin = $4,
+           player_id = (select id from players where id = $5), decided_at = now(), decided_by = $6
+         where id = $1 and status = 'pending' returning name`,
+        [id, roles.captain, roles.nets, roles.admin, player, actor],
+      )
+    : await q("update members set status = 'rejected', decided_at = now(), decided_by = $2 where id = $1 and status = 'pending' returning name", [id, actor]);
+  if (!r.length) redirect(withMsg(back, "err", "That request was already dealt with."));
+  await audit(actor, approve ? "approve" : "reject", id, approve ? flagText(roles) : "");
+  done();
+  redirect(withMsg(back, "msg", approve ? `Approved ${r[0].name}` : `Rejected ${r[0].name}`));
+}
+
+/** Change a member's access or linked player. */
+export async function updateMember(f: FormData) {
+  const back = "/admin?tab=members";
+  const actor = await adminActor(true, back);
+  const id = posInt(s(f, "id")) ?? 0;
+  const roles = roleFlags(f);
+  if (actor === id && !roles.admin) redirect(withMsg(back, "err", "You can't remove your own admin access. Ask another admin."));
+  const player = posInt(s(f, "player_id"));
+  const r = await q(
+    `update members set is_captain = $2, is_nets = $3, is_admin = $4, player_id = (select id from players where id = $5)
+     where id = $1 and status = 'approved' returning name`,
+    [id, roles.captain, roles.nets, roles.admin, player],
+  );
+  if (!r.length) redirect(withMsg(back, "err", "That member no longer exists."));
+  await audit(actor, "roles", id, flagText(roles));
+  done();
+  redirect(withMsg(back, "msg", `Saved ${r[0].name}`));
+}
+
+/** Remove a member: their account is deleted and they are signed out everywhere. Their player history stays. */
+export async function removeMember(f: FormData) {
+  const back = "/admin?tab=members";
+  const actor = await adminActor(true, back);
+  const id = posInt(s(f, "id")) ?? 0;
+  if (actor === id) redirect(withMsg(back, "err", "You can't remove yourself. Ask another admin."));
+  const r = await q("delete from members where id = $1 returning name", [id]);
+  if (!r.length) redirect(withMsg(back, "err", "That member no longer exists."));
+  await audit(actor, "remove", id);
+  done();
+  redirect(withMsg(back, "msg", `Removed ${r[0].name}`));
+}
+
+/** Make a one-time reset link for a member, to send them on WhatsApp. */
+export async function makeResetLink(memberId: number): Promise<{ ok: boolean; url?: string; phone?: string; name?: string; confirm?: boolean; error?: string }> {
+  await assertArea("admin");
+  const me = await getMember();
+  if (memberCan(me, "admin") && !(await recentlyConfirmed())) return { ok: false, confirm: true };
+  const id = posInt(memberId);
+  const r = id ? await q("select id, name, phone from members where id = $1 and status <> 'rejected'", [id]) : [];
+  if (!r.length) return { ok: false, error: "That member no longer exists." };
+  const url = await newResetLink(r[0].id, me?.id ?? null);
+  await audit(me?.id ?? null, "reset_link", r[0].id);
+  return { ok: true, url, phone: r[0].phone, name: r[0].name };
+}
+
+/** Accounts-only mode on/off. Turning it on needs the person doing it to be a signed-in admin, so nobody is locked out. */
+export async function setAccounts(f: FormData) {
+  const back = "/admin?tab=access";
+  const on = s(f, "on") === "1";
+  const actor = await adminActor(true, back);
+  if (on && actor === null) redirect(withMsg(back, "err", "Sign in with your own admin account first, then turn this on."));
+  await setSetting("accounts", on ? "on" : "off");
+  await audit(actor, on ? "accounts_on" : "accounts_off", null);
+  done();
+  redirect(withMsg(back, "msg", on ? "Accounts are on. The shared passwords no longer work." : "Accounts are off. The shared passwords work again."));
+}
+
+/** Save my own name and phone. */
+export async function updateMe(f: FormData) {
+  const m = await getMember();
+  if (!m) redirect("/signin?next=/me");
+  const name = txt(f, "name", MAX.name);
+  const phone = txt(f, "phone", 30);
+  if (!name) redirect(withMsg("/me", "err", "Enter your full name."));
+  if (phone == null || (phone && !/^[+\d][\d ()-]{6,}$/.test(phone))) redirect(withMsg("/me", "err", "Enter a valid phone number, or leave it empty."));
+  await q("update members set name = $1, phone = $2 where id = $3", [name, phone, m.id]);
+  redirect(withMsg("/me", "msg", "Saved"));
+}
+
+/** Delete my account (right to erasure). Needs my password. Nets and match history stay under the player's name. */
+export async function deleteMyAccount(f: FormData) {
+  const m = await getMember();
+  if (!m) redirect("/signin");
+  const r = await q("select pw_hash from members where id = $1", [m.id]);
+  if (!checkPw(String(f.get("password") ?? ""), r[0]?.pw_hash)) redirect(withMsg("/me", "err", "Wrong password. Your account was not deleted."));
+  if (m.is_admin && m.status === "approved") {
+    const others = await q("select 1 from members where is_admin and status = 'approved' and id <> $1 limit 1", [m.id]);
+    if (!others.length) redirect(withMsg("/me", "err", "You're the only admin. Make someone else an admin first."));
+  }
+  await q("delete from members where id = $1", [m.id]);
+  await audit(null, "self_delete", m.id);
+  await clearMemberCookie();
+  redirect(withMsg("/signin", "msg", "Your account has been deleted."));
+}
+
+/** Active players, for linking an account to a player. Loaded only when an admin opens that picker. */
+export async function playerOptions(): Promise<{ id: number; name: string; team: string }[]> {
+  await assertArea("admin");
+  return (await q(
+    `select p.id, p.name, t.name as team from players p join teams t on t.id = p.team_id
+     where coalesce(p.active, true) order by p.name, t.name`,
+  )) as { id: number; name: string; team: string }[];
+}
+
+/** Put a rejected request back in Approvals (for a mistaken tap). */
+export async function undoReject(f: FormData) {
+  const back = "/admin?tab=approvals";
+  const actor = await adminActor(false, back);
+  const id = posInt(s(f, "id")) ?? 0;
+  const r = await q("update members set status = 'pending', decided_at = null, decided_by = null where id = $1 and status = 'rejected' returning name", [id]);
+  if (!r.length) redirect(withMsg(back, "err", "That request was already dealt with."));
+  await audit(actor, "undo_reject", id);
+  done();
+  redirect(withMsg(back, "msg", `${r[0].name} is back in Approvals`));
 }
