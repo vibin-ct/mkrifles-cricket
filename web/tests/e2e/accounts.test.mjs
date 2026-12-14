@@ -114,7 +114,7 @@ test("approval with roles: player sees only Me; captain gets Team; nets gets Net
   const { b: cap } = await register("cass");
   const { b: nets } = await register("nina");
   for (const [who, roles] of [["pat", {}], ["cass", { captain: "on" }], ["nina", { nets: "on" }]]) {
-    const r = await admin.form("decideMember", { id: await memberId(who), decision: "approve", player_id: "", ...roles }, { page: "/admin" });
+    const r = await admin.form("decideMember", { id: await memberId(who), decision: "approve", ...roles }, { page: "/admin" });
     assert.match(r.msg ?? "", /Approved/, who);
   }
   // A form sent without Approve or Reject changes nothing.
@@ -281,31 +281,73 @@ test("giving extra access: the admin's password can be typed on the card itself,
   assert.match(again.msg ?? "", /Saved/);
 });
 
-test("a brand-new player: Approve adds them to the chosen team and links them", async () => {
-  const { b } = await register("fresh");
-  const id = await memberId("fresh");
+/** The team ids offered on a waiting request's card: { "MK Rifles CC (club)": "club", "1st XI": "1", ... } */
+async function teamOptions(id) {
   const h = (await admin.html("/admin")).body;
   const card = h.slice(h.indexOf(`data-member="${id}"`));
-  assert.match(card, /name="player_id" value="new"/, "no name match, so the card offers a new player");
-  const team = /name="new_team"[^>]*>[\s\S]*?<option value="(\d+)"/.exec(card)?.[1];
-  assert.ok(team);
-  assert.match((await admin.form("decideMember", { id, decision: "approve", player_id: "new", new_team: "" }, { page: "/admin" })).err ?? "", /Choose a team/);
-  const ok = await admin.form("decideMember", { id, decision: "approve", player_id: "new", new_team: team }, { page: "/admin" });
-  assert.match(ok.msg ?? "", /Approved Player fresh and added them as a new player/);
-  assert.match((await b.html("/me")).body.replace(/<!-- -->/g, ""), /Linked: Player fresh/);
-  assert.match((await b.html("/club")).body, /My season/);
-  // (The test database is rebuilt on every run, so the new player record needs no tidying.)
+  const sel = card.slice(card.indexOf('name="team"'), card.indexOf("</select>"));
+  return Object.fromEntries([...sel.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)</g)].map((m) => [m[2], m[1]]));
+}
+const teamPill = async (b) => /<span class="pill[^"]*">([^<]+)<\/span>\s*<\/div>/.exec((await b.html("/me")).body.replace(/<!-- -->/g, ""))?.[1];
+
+test("every approval creates a player: in the club by default, or the team the admin picks", async () => {
+  const { b: c } = await register("clubby");
+  const cid = await memberId("clubby");
+  const opts = await teamOptions(cid);
+  assert.equal(Object.values(opts)[0], "club", "the club comes first and is the default");
+  assert.ok(opts["1st XI"], "other teams can be picked");
+  assert.match((await admin.form("decideMember", { id: cid, decision: "approve" }, { page: "/admin" })).msg ?? "", /Approved Player clubby/);
+  assert.equal(await teamPill(c), "MK Rifles CC");
+  assert.match((await c.html("/club")).body, /My season/);
+
+  const { b: f } = await register("firsty");
+  const fid = await memberId("firsty");
+  assert.match((await admin.form("decideMember", { id: fid, decision: "approve", team: opts["1st XI"] }, { page: "/admin" })).msg ?? "", /Approved/);
+  assert.equal(await teamPill(f), "1st XI");
+  assert.match((await admin.html(`/nets/session?team=${opts["1st XI"]}`)).body, /Player firsty/, "in the Nets player list");
+  assert.match((await admin.form("decideMember", { id: fid, decision: "approve", team: "99999" }, { page: "/admin" })).err ?? "", /already dealt with|no longer exists/);
+
+  // Admin can move them later from Members.
+  assert.match((await admin.form("updateMember", { id: cid, team: opts["1st XI"] }, { page: "/admin" })).msg ?? "", /Saved/);
+  assert.equal(await teamPill(c), "1st XI");
+
+  // Two people with the same name get separate players.
+  const twin = async (n) => {
+    const b = new Browser();
+    await b.form("register", { name: "Twin Same", email: email(`twin${n}`), password: "player-pass-1" }, { page: "/register" });
+    const id = await memberId(`twin${n}`);
+    await admin.form("decideMember", { id, decision: "approve" }, { page: "/admin" });
+    return b;
+  };
+  await twin(1);
+  await twin(2);
+  const list = (await admin.html("/admin")).body;
+  assert.match(list, />Twin Same</);
+  assert.match(list, />Twin Same 2</);
+  // Removing an account also removes its player when they have no nets or match history.
+  assert.match((await admin.form("removeMember", { id: await memberId("twin2") }, { page: "/admin" })).msg ?? "", /Removed/);
+  assert.doesNotMatch((await admin.html("/admin")).body, />Twin Same 2</);
 });
 
-test("an approved but unlinked member can be added as a new player from Members", async () => {
-  const { b } = await register("later");
-  const id = await memberId("later");
-  assert.match((await admin.form("decideMember", { id, decision: "approve", player_id: "" }, { page: "/admin" })).msg ?? "", /Approved/);
-  assert.match((await b.html("/club")).body, /linked to a player yet/);
-  const h = (await admin.html("/admin")).body;
-  const team = /name="team_id"[^>]*>[\s\S]*?<option value="(\d+)"/.exec(h)?.[1] ?? "1";
-  const r = await admin.form("updateMember", { id, player_id: "new", new_team: team }, { page: "/admin" });
-  assert.match(r.msg ?? "", /Saved Player later and added them as a new player/);
-  assert.match((await b.html("/club")).body, /My season/);
-  assert.match((await admin.html(`/nets/session?team=${team}`)).body, /Player later/, "shows in the Nets player list");
+test("notifications: only signed-in members, only real push services; new sessions can notify everyone", async () => {
+  const { b } = await register("pushy");
+  const sub = (endpoint) => {
+    const k = crypto.getRandomValues(new Uint8Array(65));
+    k[0] = 4;
+    return { endpoint, keys: { p256dh: Buffer.from(k).toString("base64url"), auth: Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url") } };
+  };
+  const good = sub(`https://fcm.googleapis.com/fcm/send/test-${tag}`);
+  assert.equal((await b.call("savePushSubscription", [good], { page: "/me" })).value?.ok, false, "waiting members can't");
+  await admin.form("decideMember", { id: await memberId("pushy"), decision: "approve" }, { page: "/admin" });
+  for (const bad of ["https://evil.test/x", "http://fcm.googleapis.com/x", "https://127.0.0.1/x"])
+    assert.equal((await b.call("savePushSubscription", [sub(bad)], { page: "/me" })).value?.ok, false, bad);
+  assert.equal((await b.call("savePushSubscription", [good], { page: "/me" })).value?.ok, true);
+  assert.match((await b.html("/me")).body, /Notifications/);
+  assert.equal((await b.call("removePushSubscription", [good.endpoint], { page: "/me" })).value?.ok, true);
+  assert.equal((await new Browser().call("savePushSubscription", [good], { page: "/me" })).value?.ok, false, "signed-out visitors can't");
+
+  // A new session with "Notify all players" saves fine (nobody subscribed here, so it reaches 0 phones).
+  const r = await admin.call("saveSession", [{ team_id: 1, session_date: "2026-12-30", venue: `Push nets ${tag}`, fee: 5, notes: "", players: [1], notify: true }], { page: "/nets/session" });
+  assert.equal(r.value?.ok, true);
+  assert.equal(r.value?.notified, 0);
 });

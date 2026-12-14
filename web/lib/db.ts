@@ -142,10 +142,16 @@ export const ENSURE: { name: string; sql: string }[] = [
     sql: `create table if not exists audit_log (id serial primary key, at timestamptz not null default now(), actor_id int,
           action varchar(40) not null, target_id int, detail text not null default '')`,
   },
+  {
+    name: "push_subscriptions",
+    sql: `create table if not exists push_subscriptions (id serial primary key, member_id int not null references members(id) on delete cascade,
+          endpoint text not null unique, p256dh text not null, auth text not null, created_at timestamptz not null default now())`,
+  },
+  { name: "ix_push_subscriptions_member_id", sql: "create index if not exists ix_push_subscriptions_member_id on push_subscriptions (member_id)" },
 ];
 
 /** Tables created by this app that hold private data (names checked against this fixed list, never user input). */
-const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log"];
+const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions"];
 
 async function ensureSchema(run: Q) {
   try {

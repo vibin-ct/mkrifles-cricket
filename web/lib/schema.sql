@@ -43,3 +43,7 @@ create index if not exists ix_reset_tokens_member_id on reset_tokens (member_id)
 -- Who approved, changed or removed whom, and when. Ids only.
 create table if not exists audit_log (id serial primary key, at timestamptz not null default now(), actor_id int,
   action varchar(40) not null, target_id int, detail text not null default '');
+-- Phones that turned on notifications (the browser's push address and keys). Deleted with the account.
+create table if not exists push_subscriptions (id serial primary key, member_id int not null references members(id) on delete cascade,
+  endpoint text not null unique, p256dh text not null, auth text not null, created_at timestamptz not null default now());
+create index if not exists ix_push_subscriptions_member_id on push_subscriptions (member_id);

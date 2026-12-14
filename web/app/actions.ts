@@ -18,6 +18,9 @@ import {
   throttle,
   writeSess,
 } from "@/lib/auth";
+import { clubName, clubTeamId } from "@/lib/club";
+import { notifyAll } from "@/lib/push";
+import { pushEndpointOk } from "@/lib/webpush";
 import { q, tx } from "@/lib/db";
 import { today } from "@/lib/rules";
 import type { Area } from "@/lib/session";
@@ -89,9 +92,10 @@ export type SessionInput = {
   fee: number;
   notes: string;
   players: number[];
+  notify?: boolean; // new sessions: tell every player who turned notifications on
 };
 
-export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: number; error?: string }> {
+export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: number; error?: string; notified?: number }> {
   await assertArea("nets");
   if (!i || typeof i !== "object") return { ok: false, error: "Something went wrong. Reload and try again." };
   const team = posInt(i.team_id);
@@ -138,7 +142,14 @@ export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: 
     });
     if (!id) return { ok: false, error: "That session or team no longer exists." };
     done();
-    return { ok: true, id };
+    let notified = 0;
+    if (!editId && i.notify === true) {
+      const team = (await q("select name from teams where id = $1", [i.team_id]))[0]?.name ?? "";
+      const when = new Date(`${i.session_date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+      const bits = [venue || "Nets", fee ? `£${fee.toFixed(2)}` : "", team].filter(Boolean);
+      notified = (await notifyAll({ title: `New nets session: ${when}`, body: bits.join(" · "), url: "/club" })).sent;
+    }
+    return { ok: true, id, notified };
   } catch (e) {
     if (unique(e)) return { ok: false, error: "A session for this team, date and venue already exists." };
     throw e;
@@ -401,6 +412,13 @@ export async function renameClub(f: FormData) {
   await assertArea("admin");
   const n = txt(f, "name", MAX.name);
   if (!n) redirect(withMsg(ADMIN("teams"), "err", n == null ? "Keep the name under 100 characters." : "Enter the club name."));
+  const old = clubName(await getSettings());
+  try {
+    await q("update teams set name = $2 where name = $1", [old, n]);
+  } catch (e) {
+    if (unique(e)) redirect(withMsg(ADMIN("teams"), "err", "A team already has that name."));
+    throw e;
+  }
   await setSetting("club_name", n);
   done();
   redirect(withMsg(ADMIN("teams"), "msg", "Club name saved"));
@@ -716,6 +734,7 @@ export async function setupFirstAdmin(f: FormData) {
      returning id, session_version`,
     [email, name, hashPw(pw)],
   );
+  await placePlayer(r[0].id, await clubTeamId(clubName(await getSettings())));
   await audit(r[0].id, "setup_first_admin", r[0].id);
   await setMemberCookie(r[0].id, r[0].session_version, true);
   done();
@@ -748,20 +767,44 @@ async function adminActor(needConfirm: boolean, back: string, f?: FormData): Pro
 const roleFlags = (f: FormData) => ({ captain: f.get("captain") === "on", nets: f.get("nets") === "on", admin: f.get("admin") === "on" });
 const flagText = (r: { captain: boolean; nets: boolean; admin: boolean }) => [r.captain && "captain", r.nets && "nets", r.admin && "admin"].filter(Boolean).join(",") || "player";
 
-/** Add a member as a brand-new player in a team (or reuse one with exactly their name there) and link them.
- *  Returns text for the message, e.g. " and added them as a new player". */
-async function linkNewPlayer(memberId: number, team: number): Promise<string> {
-  const mem = await q("select name, phone from members where id = $1", [memberId]);
-  if (!mem.length) return "";
-  const ins = await q(
-    `insert into players (team_id, name, contact, active, role) select $1, $2, $3, true, '' where exists (select 1 from teams where id = $1)
-     on conflict (team_id, name) do nothing returning id`,
-    [team, mem[0].name, mem[0].phone ?? ""],
-  );
-  const pid = ins[0]?.id ?? (await q("select id from players where team_id = $1 and name = $2", [team, mem[0].name]))[0]?.id;
-  if (!pid) return "";
-  await q("update members set player_id = $2 where id = $1", [memberId, pid]);
-  return ins.length ? " and added them as a new player" : " and linked them to the player with that name";
+/** The team picked on an approval or member form: "club" (the default) or a team id. Null if it doesn't exist. */
+async function chosenTeam(f: FormData): Promise<number | null> {
+  const v = s(f, "team");
+  if (!v || v === "club") return clubTeamId(clubName(await getSettings()));
+  const t = posInt(v);
+  if (!t) return null;
+  return ((await q("select id from teams where id = $1", [t]))[0]?.id as number) ?? null;
+}
+
+/**
+ * Every member is a player. Puts the member's player in a team: moves their existing player there, or creates
+ * a new one (named as they registered; "Name 2" if that name is already taken in the team). Returns an error text.
+ */
+async function placePlayer(memberId: number, team: number): Promise<string | null> {
+  const mem = (await q("select name, phone, player_id from members where id = $1", [memberId]))[0];
+  if (!mem) return "That member no longer exists.";
+  if (mem.player_id) {
+    try {
+      await q("update players set team_id = $2 where id = $1 and team_id <> $2", [mem.player_id, team]);
+      return null;
+    } catch (e) {
+      if (unique(e)) return `There's already a player called ${mem.name} in that team.`;
+      throw e;
+    }
+  }
+  for (let n = 1; n <= 50; n++) {
+    const name = n === 1 ? mem.name : `${String(mem.name).slice(0, 95)} ${n}`;
+    const r = await q(
+      `insert into players (team_id, name, contact, active, role) values ($1, $2, $3, true, '')
+       on conflict (team_id, name) do nothing returning id`,
+      [team, name, mem.phone ?? ""],
+    );
+    if (r.length) {
+      await q("update members set player_id = $2 where id = $1", [memberId, r[0].id]);
+      return null;
+    }
+  }
+  return "Couldn't add the player. Try another team.";
 }
 
 /** Approve or reject a request. Approving can link the account to a player and switch on extra access. */
@@ -775,23 +818,21 @@ export async function decideMember(f: FormData) {
   const roles = roleFlags(f);
   const extra = approve && (roles.captain || roles.nets || roles.admin);
   const actor = await adminActor(extra, back, f);
-  const isNew = approve && s(f, "player_id") === "new";
-  const newTeam = isNew ? posInt(s(f, "new_team")) : null;
-  if (isNew && !newTeam) redirect(withMsg(back, "err", "Choose a team for the new player."));
-  const player = isNew ? null : posInt(s(f, "player_id"));
+  const team = approve ? await chosenTeam(f) : null;
+  if (approve && !team) redirect(withMsg(back, "err", "That team no longer exists. Pick another."));
   const r = approve
     ? await q(
-        `update members set status = 'approved', is_captain = $2, is_nets = $3, is_admin = $4,
-           player_id = (select id from players where id = $5), decided_at = now(), decided_by = $6
+        `update members set status = 'approved', is_captain = $2, is_nets = $3, is_admin = $4, decided_at = now(), decided_by = $5
          where id = $1 and status = 'pending' returning name`,
-        [id, roles.captain, roles.nets, roles.admin, player, actor],
+        [id, roles.captain, roles.nets, roles.admin, actor],
       )
     : await q("update members set status = 'rejected', decided_at = now(), decided_by = $2 where id = $1 and status = 'pending' returning name", [id, actor]);
   if (!r.length) redirect(withMsg(back, "err", "That request was already dealt with."));
-  const added = isNew && newTeam ? await linkNewPlayer(id, newTeam) : "";
-  await audit(actor, approve ? "approve" : "reject", id, approve ? flagText(roles) + (isNew ? ",new-player" : "") : "");
+  const placed = approve ? await placePlayer(id, team!) : null;
+  await audit(actor, approve ? "approve" : "reject", id, approve ? `${flagText(roles)},team=${team}` : "");
   done();
-  redirect(withMsg(back, "msg", approve ? `Approved ${r[0].name}${added}` : `Rejected ${r[0].name}`));
+  if (placed) redirect(withMsg(back, "err", `Approved ${r[0].name}, but: ${placed}`));
+  redirect(withMsg(back, "msg", approve ? `Approved ${r[0].name}` : `Rejected ${r[0].name}`));
 }
 
 /** Change a member's access or linked player. */
@@ -801,20 +842,18 @@ export async function updateMember(f: FormData) {
   const id = posInt(s(f, "id")) ?? 0;
   const roles = roleFlags(f);
   if (actor === id && !roles.admin) redirect(withMsg(back, "err", "You can't remove your own admin access. Ask another admin."));
-  const isNew = s(f, "player_id") === "new";
-  const newTeam = isNew ? posInt(s(f, "new_team")) : null;
-  if (isNew && !newTeam) redirect(withMsg(back, "err", "Choose a team for the new player."));
-  const player = isNew ? null : posInt(s(f, "player_id"));
+  const team = await chosenTeam(f);
+  if (!team) redirect(withMsg(back, "err", "That team no longer exists. Pick another."));
   const r = await q(
-    `update members set is_captain = $2, is_nets = $3, is_admin = $4, player_id = (select id from players where id = $5)
-     where id = $1 and status = 'approved' returning name`,
-    [id, roles.captain, roles.nets, roles.admin, player],
+    "update members set is_captain = $2, is_nets = $3, is_admin = $4 where id = $1 and status = 'approved' returning name",
+    [id, roles.captain, roles.nets, roles.admin],
   );
   if (!r.length) redirect(withMsg(back, "err", "That member no longer exists."));
-  const added = isNew && newTeam ? await linkNewPlayer(id, newTeam) : "";
-  await audit(actor, "roles", id, flagText(roles) + (isNew ? ",new-player" : ""));
+  const placed = await placePlayer(id, team);
+  await audit(actor, "roles", id, `${flagText(roles)},team=${team}`);
   done();
-  redirect(withMsg(back, "msg", `Saved ${r[0].name}${added}`));
+  if (placed) redirect(withMsg(back, "err", placed));
+  redirect(withMsg(back, "msg", `Saved ${r[0].name}`));
 }
 
 /** Remove a member: their account is deleted and they are signed out everywhere. Their player history stays. */
@@ -823,11 +862,26 @@ export async function removeMember(f: FormData) {
   const actor = await adminActor(true, back);
   const id = posInt(s(f, "id")) ?? 0;
   if (actor === id) redirect(withMsg(back, "err", "You can't remove yourself. Ask another admin."));
-  const r = await q("delete from members where id = $1 returning name", [id]);
+  const r = await q("delete from members where id = $1 returning name, player_id", [id]);
   if (!r.length) redirect(withMsg(back, "err", "That member no longer exists."));
+  await tidyPlayer(r[0].player_id, false);
   await audit(actor, "remove", id);
   done();
   redirect(withMsg(back, "msg", `Removed ${r[0].name}`));
+}
+
+/**
+ * After an account is removed: a player with no nets or match history goes too. One with history stays, so the
+ * club's records add up; when the person deleted their own account, the phone number is cleared from it.
+ */
+async function tidyPlayer(playerId: number | null, selfDelete: boolean) {
+  if (!playerId) return;
+  const used = await q(
+    `select exists (select 1 from session_players where player_id = $1) or exists (select 1 from match_players where player_id = $1) as used`,
+    [playerId],
+  );
+  if (!used[0]?.used) await q("delete from players where id = $1 and not exists (select 1 from members where player_id = $1)", [playerId]);
+  else if (selfDelete) await q("update players set contact = '' where id = $1", [playerId]);
 }
 
 /** Make a one-time reset link for a member, to send them on WhatsApp. */
@@ -878,19 +932,12 @@ export async function deleteMyAccount(f: FormData) {
     if (!others.length) redirect(withMsg("/me", "err", "You're the only admin. Make someone else an admin first."));
   }
   await q("delete from members where id = $1", [m.id]);
+  await tidyPlayer(m.player_id, true);
   await audit(null, "self_delete", m.id);
   await clearMemberCookie();
   redirect(withMsg("/signin", "msg", "Your account has been deleted."));
 }
 
-/** Active players, for linking an account to a player. Loaded only when an admin opens that picker. */
-export async function playerOptions(): Promise<{ id: number; name: string; team: string }[]> {
-  await assertArea("admin");
-  return (await q(
-    `select p.id, p.name, t.name as team from players p join teams t on t.id = p.team_id
-     where coalesce(p.active, true) order by p.name, t.name`,
-  )) as { id: number; name: string; team: string }[];
-}
 
 /** Put a rejected request back in Approvals (for a mistaken tap). */
 export async function undoReject(f: FormData) {
@@ -902,4 +949,31 @@ export async function undoReject(f: FormData) {
   await audit(actor, "undo_reject", id);
   done();
   redirect(withMsg(back, "msg", `${r[0].name} is back in Approvals`));
+}
+
+/** This phone turned notifications on: remember where to send them. Only for approved members, only real push services. */
+export async function savePushSubscription(sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }): Promise<{ ok: boolean; error?: string }> {
+  const m = await getMember();
+  if (!m || m.status !== "approved") return { ok: false, error: "Please sign in." };
+  const endpoint = typeof sub?.endpoint === "string" ? sub.endpoint : "";
+  const p256dh = typeof sub?.keys?.p256dh === "string" ? sub.keys.p256dh : "";
+  const auth = typeof sub?.keys?.auth === "string" ? sub.keys.auth : "";
+  if (!pushEndpointOk(endpoint) || !/^[\w-]{80,100}$/.test(p256dh) || !/^[\w-]{16,30}$/.test(auth))
+    return { ok: false, error: "This browser's notification address wasn't accepted." };
+  const n = await q("select count(*)::int as n from push_subscriptions where member_id = $1", [m.id]);
+  if (n[0].n >= 10) await q("delete from push_subscriptions where id = (select min(id) from push_subscriptions where member_id = $1)", [m.id]);
+  await q(
+    `insert into push_subscriptions (member_id, endpoint, p256dh, auth) values ($1, $2, $3, $4)
+     on conflict (endpoint) do update set member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+    [m.id, endpoint, p256dh, auth],
+  );
+  return { ok: true };
+}
+
+/** This phone turned notifications off. */
+export async function removePushSubscription(endpoint: unknown): Promise<{ ok: boolean }> {
+  const m = await getMember();
+  if (!m || typeof endpoint !== "string") return { ok: false };
+  await q("delete from push_subscriptions where member_id = $1 and endpoint = $2", [m.id, endpoint]);
+  return { ok: true };
 }

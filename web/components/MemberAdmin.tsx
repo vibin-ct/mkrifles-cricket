@@ -1,10 +1,12 @@
 import { decideMember, removeMember, setAccounts, undoReject } from "@/app/actions";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
-import { ApprovePick, MemberEdit, Roles, type PlayerOpt, type TeamOpt } from "@/components/MemberEdit";
+import { MemberEdit, Roles, TeamPick, type TeamOpt } from "@/components/MemberEdit";
 import MemberSearch from "@/components/MemberSearch";
 import ResetLink from "@/components/ResetLink";
 import { Pill } from "@/components/ui";
 import { q } from "@/lib/db";
+import { getSettings } from "@/lib/auth";
+import { clubName } from "@/lib/club";
 import { getMember, recentlyConfirmed, type Member } from "@/lib/members";
 
 
@@ -14,39 +16,32 @@ const ago = (iso: string | null) => {
   return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
 };
 
-export type MemberData = { meId: number | null; needPw: boolean; rows: Member[]; players: PlayerOpt[]; teams: TeamOpt[] };
+type Row = Member & { team_id: number | null; team: string | null };
+export type MemberData = { meId: number | null; needPw: boolean; rows: Row[]; teams: TeamOpt[]; club: string };
 
 /** Everything the Approvals and Members sections show, loaded by the Admin page with its other data. */
 export async function memberData(): Promise<MemberData> {
-  const [me, confirmed, rows, players, teams] = await Promise.all([
+  const [me, confirmed, rows, teams, cfg] = await Promise.all([
     getMember(),
     recentlyConfirmed(),
     q(
       `select m.id, m.email, m.name, m.phone, m.status, m.is_captain, m.is_nets, m.is_admin, m.player_id, p.name as player,
-              m.created_at::text as created_at, m.last_seen_at::text as last_seen_at
-       from members m left join players p on p.id = m.player_id order by m.status desc, m.name`,
-    ) as Promise<Member[]>,
-    // Only what the cards show: each linked player, and players whose name matches a waiting request.
-    q(
-      `select p.id, p.name, t.name as team from players p join teams t on t.id = p.team_id
-       where p.id in (select player_id from members where player_id is not null)
-          or (coalesce(p.active, true) and lower(p.name) in (select lower(name) from members where status = 'pending'))`,
-    ) as Promise<PlayerOpt[]>,
+              p.team_id, t.name as team, m.created_at::text as created_at, m.last_seen_at::text as last_seen_at
+       from members m left join players p on p.id = m.player_id left join teams t on t.id = p.team_id
+       order by m.status desc, m.name`,
+    ) as Promise<Row[]>,
     q("select id, name from teams order by name") as Promise<TeamOpt[]>,
+    getSettings(),
   ]);
-  return { meId: me?.id ?? null, needPw: Boolean(me) && !confirmed, rows, players, teams };
+  return { meId: me?.id ?? null, needPw: Boolean(me) && !confirmed, rows, teams, club: clubName(cfg) };
 }
 
 /** Approvals + Members sections of Admin. */
 export function MemberAdmin({ data }: { data: MemberData }) {
-  const { meId, needPw, rows, players, teams } = data;
+  const { meId, needPw, rows, teams, club } = data;
   const pending = rows.filter((m) => m.status === "pending");
   const members = rows.filter((m) => m.status === "approved");
   const rejected = rows.filter((m) => m.status === "rejected");
-  const linked = new Set(members.map((m) => m.player_id));
-  // Suggest the player whose name matches the request.
-  const guess = (name: string) => players.find((p) => p.name.toLowerCase() === name.toLowerCase() && !linked.has(p.id)) ?? null;
-  const byId = new Map(players.map((p) => [p.id, p]));
 
   return (
     <>
@@ -69,7 +64,7 @@ export function MemberAdmin({ data }: { data: MemberData }) {
             <form id={`approve-${m.id}`} action={decideMember} className="flex flex-col gap-3">
               <input type="hidden" name="id" value={m.id} />
               <input type="hidden" name="decision" value="approve" />
-              <ApprovePick guess={guess(m.name)} name={m.name} teams={teams} />
+              <TeamPick teams={teams} club={club} />
               <Roles pw={needPw ? "roles" : undefined} />
             </form>
             <div className="grid grid-cols-2 gap-2">
@@ -123,12 +118,12 @@ export function MemberAdmin({ data }: { data: MemberData }) {
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {roles.length ? roles.map((r) => <Pill key={r} kind="teal">{r}</Pill>) : <Pill kind="grey">Player</Pill>}
-                    {m.player && <Pill kind="grey">{m.player}</Pill>}
+                    {m.team && <Pill kind="grey">{m.team}</Pill>}
                   </div>
                 </div>
               </summary>
               <div className="flex flex-col gap-3 px-4 pb-4">
-                <MemberEdit m={{ id: m.id, player_id: m.player_id, is_captain: m.is_captain, is_nets: m.is_nets, is_admin: m.is_admin }} current={m.player_id ? byId.get(m.player_id) ?? null : null} needPw={needPw} name={m.name} teams={teams} />
+                <MemberEdit m={{ id: m.id, is_captain: m.is_captain, is_nets: m.is_nets, is_admin: m.is_admin }} needPw={needPw} teams={teams} club={club} teamId={m.team_id} />
                 <ResetLink id={m.id} name={m.name} />
                 {meId !== m.id && (
                   <form action={removeMember}>

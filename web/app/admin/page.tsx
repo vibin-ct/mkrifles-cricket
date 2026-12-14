@@ -86,7 +86,7 @@ export default async function AdminPage() {
             <button className="btn-primary">Add</button>
           </form>
         </Head>
-        {cfg.club_row !== "off" && (
+        {cfg.club_row !== "off" && !teams.some((t) => t.name === (cfg.club_name || "MK Rifles CC")) && (
           <Row
             title={cfg.club_name || "MK Rifles CC"}
             right={<Pill kind="paid">Club</Pill>}
@@ -119,7 +119,12 @@ It's only the club's name: no teams, players or history are deleted.`}
             <Row
               key={t.id}
               title={t.name}
-              right={<span className="whitespace-nowrap text-[15px] text-club-muted">{n} players</span>}
+              right={
+                <span className="flex items-center gap-2 whitespace-nowrap text-[15px] text-club-muted">
+                  {t.name === (cfg.club_name || "MK Rifles CC") && <Pill kind="paid">Club</Pill>}
+                  {n} players
+                </span>
+              }
               editLabel={`Edit ${t.name}`}
               wideExtra={open}
               extra={

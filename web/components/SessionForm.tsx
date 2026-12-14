@@ -26,6 +26,7 @@ export default function SessionForm({
   const [notes, setNotes] = useState(initial.notes);
   const [sel, setSel] = useState<Set<number>>(new Set(initial.players));
   const [find, setFind] = useState("");
+  const [notify, setNotify] = useState(true);
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
 
@@ -51,6 +52,7 @@ export default function SessionForm({
           fee: Number(fee) || 0,
           notes,
           players: [...sel],
+          notify: !initial.id && notify,
         });
       } catch (e) {
         const m = await saveFailed(e);
@@ -63,7 +65,8 @@ export default function SessionForm({
         toast(r.error ?? "Couldn't save.", true);
         return;
       }
-      router.push(`/nets?team=${teamId}&msg=${encodeURIComponent(initial.id ? "Session saved" : "Session created")}`);
+      const done = initial.id ? "Session saved" : r.notified ? `Session created · sent to ${r.notified} ${r.notified === 1 ? "phone" : "phones"}` : "Session created";
+      router.push(`/nets?team=${teamId}&msg=${encodeURIComponent(done)}`);
     });
   };
 
@@ -131,6 +134,15 @@ export default function SessionForm({
         {players.length === 0 && <p className="border-t border-club/10 px-4 py-4 text-[15px] text-club-muted">No players in this team yet. Add them in Admin › Players.</p>}
       </section>
 
+      {!initial.id && (
+        <label className="glass flex items-center gap-3 p-4">
+          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-5 w-5 accent-[#14B8A6]" />
+          <span className="flex-1">
+            <span className="block text-[16px] font-semibold">Notify all players</span>
+            <span className="block text-[13px] text-club-muted">Sends a notification to everyone who turned notifications on</span>
+          </span>
+        </label>
+      )}
       {err && <p className="px-1 text-[15px] font-semibold text-club-red" role="alert">{err}</p>}
       <button className="btn-primary h-[52px] text-base" disabled={pending} onClick={submit}>
         {pending ? "Saving…" : `${initial.id ? "Save session" : "Create session"} · ${sel.size} players`}

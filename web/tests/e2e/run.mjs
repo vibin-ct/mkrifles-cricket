@@ -33,6 +33,9 @@ const env = {
   NODE_ENV: "production",
   DATABASE_URL: `pglite:${DIR}`,
   SESSION_SECRET: "test-only-secret-0123456789abcdef",
+  // Test-only notification keys (no real phone is ever subscribed with them).
+  VAPID_PUBLIC_KEY: "BO9AfJ_kC_M9t5Flscwf8_ln-ShJ7qzetiABwm9-RlwVljOAcN72m9TTi9ZYcTxhVXBLNDsmA56hXVK4KZuoQ7w",
+  VAPID_PRIVATE_KEY: "-Wtd-MHXwutjpA8BG0CL3x7AByNDf_JArLOYdDKjb7w",
   NETS_PASSWORD: PW.nets,
   ADMIN_PASSWORD: PW.admin,
   APP_PASSWORD: "",

@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { playerOptions, updateMember } from "@/app/actions";
+import { updateMember } from "@/app/actions";
 
-export type PlayerOpt = { id: number; name: string; team: string };
 type Flags = { is_captain: boolean; is_nets: boolean; is_admin: boolean };
 
 /** Captain / Nets manager / Admin switches. When the admin hasn't typed their password in the last 15 minutes,
@@ -47,22 +46,20 @@ export function Roles({ m, pw }: { m?: Flags; pw?: "always" | "roles" }) {
   );
 }
 
-/** Player picker; fetches the club's player list the first time it's shown. */
-export function PlayerPick({ selected, current }: { selected: number | null; current?: PlayerOpt | null }) {
-  const [players, setPlayers] = useState<PlayerOpt[] | null>(null);
-  useEffect(() => {
-    playerOptions().then(setPlayers, () => setPlayers([]));
-  }, []);
-  // Until the list arrives, keep the current link so saving early changes nothing.
-  const list = players ?? (current ? [current] : []);
+export type TeamOpt = { id: number; name: string };
+
+/** Which team the member plays in. The club is first and is the default for everyone new. */
+export function TeamPick({ teams, club, selected }: { teams: TeamOpt[]; club: string; selected?: number | null }) {
+  const clubTeam = teams.find((t) => t.name === club);
+  const others = teams.filter((t) => t !== clubTeam);
   return (
     <div>
-      <label className="label">Which player is this? (connects their login to their nets, payments and matches)</label>
-      <select key={players ? "all" : "loading"} name="player_id" defaultValue={selected ?? ""} className="field">
-        <option value="">{players ? "Not linked" : current ? "Not linked" : "Loading players…"}</option>
-        {list.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} · {p.team}
+      <label className="label">Team</label>
+      <select name="team" defaultValue={selected && selected !== clubTeam?.id ? selected : "club"} className="field">
+        <option value="club">{club} (club)</option>
+        {others.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
           </option>
         ))}
       </select>
@@ -71,7 +68,7 @@ export function PlayerPick({ selected, current }: { selected: number | null; cur
 }
 
 /** A member's edit form, drawn only when its row is opened (each one carries the whole player list). */
-export function MemberEdit({ m, current, needPw, name, teams }: { m: Flags & { id: number; player_id: number | null }; current: PlayerOpt | null; needPw: boolean; name: string; teams: TeamOpt[] }) {
+export function MemberEdit({ m, needPw, teams, club, teamId }: { m: Flags & { id: number }; needPw: boolean; teams: TeamOpt[]; club: string; teamId: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -87,63 +84,11 @@ export function MemberEdit({ m, current, needPw, name, teams }: { m: Flags & { i
       {open && (
         <form action={updateMember} className="flex flex-col gap-3">
           <input type="hidden" name="id" value={m.id} />
-          {/* Linked: shows the player with Change. Not linked: the list, plus "add as a new player". */}
-          <ApprovePick guess={current} name={name} teams={teams} start={current ? undefined : "pick"} />
+          <TeamPick teams={teams} club={club} selected={teamId} />
           <Roles m={m} pw={needPw ? "always" : undefined} />
           <button className="btn-primary">Save</button>
         </form>
       )}
-    </div>
-  );
-}
-
-export type TeamOpt = { id: number; name: string };
-
-/** Approval card's player link. Name matches a player: that player is suggested. No match: "New player" in a
- *  chosen team, created on Approve. Either way the admin can switch to picking any player from the list. */
-export function ApprovePick({ guess, name, teams, start }: { guess: PlayerOpt | null; name: string; teams: TeamOpt[]; start?: "pick" }) {
-  const [mode, setMode] = useState<"guess" | "new" | "pick">(start ?? (guess ? "guess" : teams.length ? "new" : "pick"));
-  const label = <span className="label">Which player is this? (connects their login to their nets, payments and matches)</span>;
-  const link = (to: typeof mode, text: string) => (
-    <button type="button" onClick={() => setMode(to)} className="text-[14px] font-semibold text-club">
-      {text}
-    </button>
-  );
-  if (mode === "pick")
-    return (
-      <div className="flex flex-col gap-1.5">
-        <PlayerPick selected={guess?.id ?? null} current={guess} />
-        {teams.length > 0 && <div>{link("new", `Not in the list? Add ${name} as a new player`)}</div>}
-      </div>
-    );
-  if (mode === "new")
-    return (
-      <div className="flex flex-col gap-1.5">
-        {label}
-        <input type="hidden" name="player_id" value="new" />
-        <div className="flex flex-col gap-2 rounded-xl bg-club/[0.06] px-3 py-2.5">
-          <span className="text-[15px]">
-            New player: <b>{name}</b>
-          </span>
-          <select name="new_team" defaultValue={teams[0]?.id} aria-label="Team for the new player" className="field">
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                Add to {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>{link("pick", "Already a player? Choose from the list")}</div>
-      </div>
-    );
-  return (
-    <div>
-      {label}
-      <input type="hidden" name="player_id" value={guess?.id ?? ""} />
-      <div className="flex items-center gap-2 rounded-xl bg-club/[0.06] px-3 py-2.5">
-        <span className="flex-1 text-[15px]">{guess ? `${guess.name} · ${guess.team}` : "Not linked"}</span>
-        {link("pick", "Change")}
-      </div>
     </div>
   );
 }

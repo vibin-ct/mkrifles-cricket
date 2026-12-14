@@ -22,11 +22,7 @@ async function member(name, who, link) {
   await b.form("register", { name, email, password: "club-pass-123" }, { page: "/register" });
   const id = await idOf(email);
   made.push(id);
-  // Send what the approval card holds: its suggested player (empty when no name matches).
-  const h = (await admin.html("/admin")).body;
-  const card = h.slice(h.indexOf(`data-member="${id}"`));
-  const player_id = link ?? /name="player_id" value="([^"]*)"/.exec(card)?.[1] ?? "";
-  const r = await admin.form("decideMember", { id, decision: "approve", player_id }, { page: "/admin" });
+  const r = await admin.form("decideMember", { id, decision: "approve", ...(link ? { team: link } : {}) }, { page: "/admin" });
   assert.match(r.msg ?? "", /Approved/);
   return b;
 }
@@ -35,21 +31,21 @@ before(async () => {
   admin = new Browser();
   const s = await admin.form("signIn", ADMIN, { page: "/signin" });
   assert.equal(s.err, null, "admin member exists (accounts tests run first)");
-  ben = await member("Ben Carter", "ben"); // a demo player
-  loner = await member("Nobody Atall", "loner", ""); // left unlinked on purpose
+  ben = await member("Ben Carter", "ben", "1"); // same name as a demo player, put in 1st XI
+  loner = await member("Nobody Atall", "loner"); // the club team by default
 });
 
 after(async () => {
   for (const id of made) await admin.form("removeMember", { id }, { page: "/admin" });
 });
 
-test("approving links the account to the player with the same name", async () => {
-  // The approval card's suggested player is sent with the form, so a plain approve still links.
+test("a new member gets their own new player, never someone else's history", async () => {
   const h = (await ben.html("/club")).body;
   assert.match(h, /Hi Ben/);
   assert.match(h, /Next nets/);
   assert.match(h, /My season/);
-  assert.match((await ben.html("/me")).body.replace(/<!-- -->/g, ""), /Linked: Ben Carter/);
+  assert.match(h, /No nets sessions yet/, "the demo Ben Carter's history is not theirs");
+  assert.match((await ben.html("/me")).body, /1st XI/);
 });
 
 test("My Club shows my own numbers only, never other players'", async () => {
@@ -64,7 +60,7 @@ test("what I owe matches my own nets records", async () => {
   assert.match(r.headers.get("content-disposition") ?? "", /attachment; filename="mk-rifles-my-data-/);
   assert.equal(r.headers.get("cache-control"), "no-store");
   const data = await r.json();
-  assert.equal(data.player.name, "Ben Carter");
+  assert.match(data.player.name, /^Ben Carter 2$/, "a new player beside the demo Ben Carter, not merged with him");
   assert.match(data.account.email, /^ben\./);
   assert.ok(!JSON.stringify(data).includes("scrypt$"), "no password hash");
   const owed = data.nets.reduce((t, n) => t + (n.attended && !n.paid ? Math.max(0, n.fee - n.amount_paid) : 0), 0);
@@ -89,12 +85,12 @@ test("the tab bar: players get My Club, Fixtures, Me; admins get My Club, Nets, 
   assert.match((await admin.html("/club")).body, /href="\/fixtures"/, "Fixtures still one tap away for committee");
 });
 
-test("an account with no linked player is told so, and sees nobody's data", async () => {
+test("a member in the club team sees club sessions, and nobody's data but their own", async () => {
   const h = (await loner.html("/club")).body;
-  assert.match(h, /isn(&#x27;|')t linked to a player yet/);
+  assert.match(h, /My season/);
   assert.ok(!h.includes("You owe"));
   const data = await (await loner.get("/api/me/export")).json();
-  assert.equal(data.player, null);
+  assert.equal(data.player.team, "MK Rifles CC");
   assert.deepEqual(data.nets, []);
 });
 
