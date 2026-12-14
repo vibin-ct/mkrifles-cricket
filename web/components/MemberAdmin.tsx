@@ -5,7 +5,7 @@ import MemberSearch from "@/components/MemberSearch";
 import ResetLink from "@/components/ResetLink";
 import { Pill } from "@/components/ui";
 import { q } from "@/lib/db";
-import { getMember, type Member } from "@/lib/members";
+import { getMember, recentlyConfirmed, type Member } from "@/lib/members";
 
 
 const ago = (iso: string | null) => {
@@ -14,12 +14,13 @@ const ago = (iso: string | null) => {
   return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
 };
 
-export type MemberData = { meId: number | null; rows: Member[]; players: PlayerOpt[] };
+export type MemberData = { meId: number | null; needPw: boolean; rows: Member[]; players: PlayerOpt[] };
 
 /** Everything the Approvals and Members sections show, loaded by the Admin page with its other data. */
 export async function memberData(): Promise<MemberData> {
-  const [me, rows, players] = await Promise.all([
+  const [me, confirmed, rows, players] = await Promise.all([
     getMember(),
+    recentlyConfirmed(),
     q(
       `select m.id, m.email, m.name, m.phone, m.status, m.is_captain, m.is_nets, m.is_admin, m.player_id, p.name as player,
               m.created_at::text as created_at, m.last_seen_at::text as last_seen_at
@@ -32,12 +33,12 @@ export async function memberData(): Promise<MemberData> {
           or (coalesce(p.active, true) and lower(p.name) in (select lower(name) from members where status = 'pending'))`,
     ) as Promise<PlayerOpt[]>,
   ]);
-  return { meId: me?.id ?? null, rows, players };
+  return { meId: me?.id ?? null, needPw: Boolean(me) && !confirmed, rows, players };
 }
 
 /** Approvals + Members sections of Admin. */
 export function MemberAdmin({ data }: { data: MemberData }) {
-  const { meId, rows, players } = data;
+  const { meId, needPw, rows, players } = data;
   const pending = rows.filter((m) => m.status === "pending");
   const members = rows.filter((m) => m.status === "approved");
   const rejected = rows.filter((m) => m.status === "rejected");
@@ -68,7 +69,7 @@ export function MemberAdmin({ data }: { data: MemberData }) {
               <input type="hidden" name="id" value={m.id} />
               <input type="hidden" name="decision" value="approve" />
               <ApprovePick guess={guess(m.name)} />
-              <Roles />
+              <Roles pw={needPw ? "roles" : undefined} />
             </form>
             <div className="grid grid-cols-2 gap-2">
               <form action={decideMember}>
@@ -126,7 +127,7 @@ export function MemberAdmin({ data }: { data: MemberData }) {
                 </div>
               </summary>
               <div className="flex flex-col gap-3 px-4 pb-4">
-                <MemberEdit m={{ id: m.id, player_id: m.player_id, is_captain: m.is_captain, is_nets: m.is_nets, is_admin: m.is_admin }} current={m.player_id ? byId.get(m.player_id) ?? null : null} />
+                <MemberEdit m={{ id: m.id, player_id: m.player_id, is_captain: m.is_captain, is_nets: m.is_nets, is_admin: m.is_admin }} current={m.player_id ? byId.get(m.player_id) ?? null : null} needPw={needPw} />
                 <ResetLink id={m.id} name={m.name} />
                 {meId !== m.id && (
                   <form action={removeMember}>

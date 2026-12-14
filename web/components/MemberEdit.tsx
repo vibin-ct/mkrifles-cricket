@@ -6,7 +6,12 @@ import { playerOptions, updateMember } from "@/app/actions";
 export type PlayerOpt = { id: number; name: string; team: string };
 type Flags = { is_captain: boolean; is_nets: boolean; is_admin: boolean };
 
-export function Roles({ m }: { m?: Flags }) {
+/** Captain / Nets manager / Admin switches. When the admin hasn't typed their password in the last 15 minutes,
+ *  a password box shows on the form itself: always (pw="always"), or once any switch is ticked (pw="roles"). */
+export function Roles({ m, pw }: { m?: Flags; pw?: "always" | "roles" }) {
+  const [any, setAny] = useState(Boolean(m?.is_captain || m?.is_nets || m?.is_admin));
+  const onChange = (e: React.ChangeEvent<HTMLFieldSetElement>) =>
+    setAny([...e.currentTarget.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].some((b) => b.checked));
   const box = (name: string, label: string, help: string, on?: boolean) => (
     <label className="flex items-center gap-3 rounded-xl px-1 py-1.5">
       <input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5 accent-[#14B8A6]" />
@@ -16,13 +21,22 @@ export function Roles({ m }: { m?: Flags }) {
       </span>
     </label>
   );
+  const ask = pw === "always" || (pw === "roles" && any);
   return (
-    <fieldset className="flex flex-col">
-      <legend className="label">Extra access (everyone gets their own area)</legend>
-      {box("captain", "Captain", "Team: match days, Pick XI", m?.is_captain)}
-      {box("nets", "Nets manager", "Nets: sessions, attendance, payments", m?.is_nets)}
-      {box("admin", "Admin", "Everything, including approving members", m?.is_admin)}
-    </fieldset>
+    <>
+      <fieldset className="flex flex-col" onChange={onChange}>
+        <legend className="label">Extra access (everyone gets their own area)</legend>
+        {box("captain", "Captain", "Team: match days, Pick XI", m?.is_captain)}
+        {box("nets", "Nets manager", "Nets: sessions, attendance, payments", m?.is_nets)}
+        {box("admin", "Admin", "Everything, including approving members", m?.is_admin)}
+      </fieldset>
+      {ask && (
+        <div>
+          <label className="label">Your password (needed to change access)</label>
+          <input type="password" name="confirm_password" required autoComplete="current-password" maxLength={200} className="field" aria-label="Your password" />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -50,7 +64,7 @@ export function PlayerPick({ selected, current }: { selected: number | null; cur
 }
 
 /** A member's edit form, drawn only when its row is opened (each one carries the whole player list). */
-export function MemberEdit({ m, current }: { m: Flags & { id: number; player_id: number | null }; current: PlayerOpt | null }) {
+export function MemberEdit({ m, current, needPw }: { m: Flags & { id: number; player_id: number | null }; current: PlayerOpt | null; needPw: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -67,7 +81,7 @@ export function MemberEdit({ m, current }: { m: Flags & { id: number; player_id:
         <form action={updateMember} className="flex flex-col gap-3">
           <input type="hidden" name="id" value={m.id} />
           <PlayerPick selected={m.player_id} current={current} />
-          <Roles m={m} />
+          <Roles m={m} pw={needPw ? "always" : undefined} />
           <button className="btn-primary">Save</button>
         </form>
       )}

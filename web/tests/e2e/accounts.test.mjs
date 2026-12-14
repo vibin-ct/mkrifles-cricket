@@ -247,3 +247,36 @@ test("a mistaken Reject can be undone, and only by an admin", async () => {
   assert.match((await b.html("/pending")).body, /Waiting for approval/);
   assert.match((await admin.form("undoReject", { id }, { page: "/admin" })).err ?? "", /already dealt with/);
 });
+
+/** The admin's sign-in, re-signed with "password last typed" 20 minutes ago (test secret only). */
+async function staleAdmin() {
+  const b = new Browser();
+  for (const [k, v] of admin.jar) b.jar.set(k, v);
+  const raw = decodeURIComponent(b.jar.get("mkr_member"));
+  const body = JSON.parse(Buffer.from(raw.split(".")[0], "base64url").toString());
+  body.x = Date.now() - 20 * 60_000;
+  const enc = Buffer.from(JSON.stringify(body)).toString("base64url");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("test-only-secret-0123456789abcdef"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = Buffer.from(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(enc))).toString("base64url");
+  b.jar.set("mkr_member", `${enc}.${sig}`);
+  return b;
+}
+
+test("giving extra access: the admin's password can be typed on the card itself, one tap", async () => {
+  await register("inline");
+  const id = await memberId("inline");
+  const old = await staleAdmin();
+  const h = (await old.html("/admin")).body;
+  assert.match(h, /Approvals/);
+  // Without the password: sent to the confirm page; with a wrong one: nothing changes.
+  const none = await old.form("decideMember", { id, decision: "approve", captain: "on" }, { page: "/admin" });
+  assert.match(none.location ?? "", /\/confirm/);
+  const wrong = await old.form("decideMember", { id, decision: "approve", captain: "on", confirm_password: "nope-nope-1" }, { page: "/admin" });
+  assert.match(wrong.err ?? "", /Wrong password/);
+  assert.match((await admin.html("/admin")).body, new RegExp(`data-member="${id}" class="glass`), "still waiting");
+  // With the right one: approved in one go, and the next change needs no password for 15 minutes.
+  const ok = await old.form("decideMember", { id, decision: "approve", captain: "on", confirm_password: ADMIN.password }, { page: "/admin" });
+  assert.match(ok.msg ?? "", /Approved/);
+  const again = await old.form("updateMember", { id, captain: "on", nets: "on" }, { page: "/admin" });
+  assert.match(again.msg ?? "", /Saved/);
+});

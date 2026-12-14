@@ -723,14 +723,27 @@ export async function setupFirstAdmin(f: FormData) {
 }
 
 /** Who is doing an admin action (null = someone using the old shared admin password). Sensitive changes need a recent password. */
-async function adminActor(needConfirm: boolean, back: string): Promise<number | null> {
+/** The admin doing this, or null for the shared admin password. Sensitive changes need the admin's own password
+ *  typed in the last 15 minutes: either in the form's own password box (one tap) or on the /confirm page. */
+async function adminActor(needConfirm: boolean, back: string, f?: FormData): Promise<number | null> {
   await assertArea("admin");
   const m = await getMember();
-  if (memberCan(m, "admin")) {
-    if (needConfirm && !(await recentlyConfirmed())) redirect(`/confirm?next=${encodeURIComponent(back)}`);
-    return m!.id;
+  if (!memberCan(m, "admin")) return null;
+  if (needConfirm && !(await recentlyConfirmed())) {
+    const pw = String(f?.get("confirm_password") ?? "");
+    if (!pw) redirect(`/confirm?next=${encodeURIComponent(back)}`);
+    const key = limitKey("confirm-acct", m!.email);
+    const wait = await throttle(key);
+    if (wait) redirect(withMsg(back, "err", wait));
+    const r = await q("select pw_hash, session_version from members where id = $1", [m!.id]);
+    if (!checkPw(pw, r[0]?.pw_hash)) {
+      await recordFail(key);
+      redirect(withMsg(back, "err", "Wrong password. Nothing was changed."));
+    }
+    await clearFails(key);
+    await setMemberCookie(m!.id, r[0].session_version, true);
   }
-  return null;
+  return m!.id;
 }
 const roleFlags = (f: FormData) => ({ captain: f.get("captain") === "on", nets: f.get("nets") === "on", admin: f.get("admin") === "on" });
 const flagText = (r: { captain: boolean; nets: boolean; admin: boolean }) => [r.captain && "captain", r.nets && "nets", r.admin && "admin"].filter(Boolean).join(",") || "player";
@@ -745,7 +758,7 @@ export async function decideMember(f: FormData) {
   const approve = decision === "approve";
   const roles = roleFlags(f);
   const extra = approve && (roles.captain || roles.nets || roles.admin);
-  const actor = await adminActor(extra, back);
+  const actor = await adminActor(extra, back, f);
   const player = posInt(s(f, "player_id"));
   const r = approve
     ? await q(
@@ -764,7 +777,7 @@ export async function decideMember(f: FormData) {
 /** Change a member's access or linked player. */
 export async function updateMember(f: FormData) {
   const back = "/admin?tab=members";
-  const actor = await adminActor(true, back);
+  const actor = await adminActor(true, back, f);
   const id = posInt(s(f, "id")) ?? 0;
   const roles = roleFlags(f);
   if (actor === id && !roles.admin) redirect(withMsg(back, "err", "You can't remove your own admin access. Ask another admin."));
