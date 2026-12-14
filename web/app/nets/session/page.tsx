@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { posInt } from "@/lib/validate";
 import SessionForm from "@/components/SessionForm";
 import Shell from "@/components/Shell";
 import { Back } from "@/components/Icons";
@@ -11,7 +12,7 @@ import { today } from "@/lib/rules";
 export default async function SessionEditPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
   await requireArea("nets", "/nets/session");
-  const existing = sp.id ? await getSession(Number(sp.id)) : undefined;
+  const existing = posInt(sp.id) ? await getSession(posInt(sp.id)!) : undefined;
   const teams = await getTeams();
   const team = existing ? teams.find((t) => t.id === existing.team_id) : pickTeam(teams, sp.team);
   if (!team)

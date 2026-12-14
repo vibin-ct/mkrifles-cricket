@@ -132,6 +132,7 @@ export default function AttendanceEditor({
           sid,
           rows.map((x) => ({ id: x.id, attended: x.attended, paid: x.paid, amount: x.amount === "" ? null : Number(x.amount), paid_date: x.paid_date })),
         );
+        if (!r.ok) return toast("Couldn't save. Reload and try again.", true);
         setHint("");
         setBase(rows);
         toast(r.changed ? `Saved ${r.changed} ${r.changed === 1 ? "change" : "changes"}` : "No changes to save");

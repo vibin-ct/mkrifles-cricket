@@ -41,7 +41,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const now = today();
   const from = range === "all" ? "0000-01-01" : range === "year" ? `${now.slice(0, 4)}-01-01` : addDays(now, -Number(range));
 
-  const [rows0, players] = await Promise.all([allRows(teamId), Promise.all((teamId ? teams.filter((t) => t.id === teamId) : teams).map((t) => getPlayers(t.id)))]);
+  const [rows0, players] = await Promise.all([allRows(teamId, { from: range === "all" ? undefined : from, to: now }), Promise.all((teamId ? teams.filter((t) => t.id === teamId) : teams).map((t) => getPlayers(t.id)))]);
   // Only sessions that have happened count; upcoming ones are left out.
   const rows = rows0.filter((r) => r.session_date >= from && r.session_date <= now);
   const multi = !teamId && teams.length > 1;

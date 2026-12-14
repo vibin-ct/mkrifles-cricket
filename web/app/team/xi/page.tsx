@@ -7,7 +7,7 @@ import TeamPickers from "@/components/TeamPickers";
 import { Empty } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { allRows, getAppearances, getMatches, getPlayers } from "@/lib/data";
+import { getAppearances, getMatches, getPlayers } from "@/lib/data";
 import { today } from "@/lib/rules";
 import { dayLabel } from "@/lib/format";
 import { teamContext } from "@/lib/teamctx";
@@ -40,13 +40,19 @@ export default async function PickXIPage({ searchParams }: { searchParams: Promi
     // Games before this match, so the counts help decide who's due a game.
     getAppearances(tour.id, team.id, { upto: m.match_date, exclude: m.id }),
     q("select player_id from match_players where match_id = $1", [m.id]),
-    allRows(team.id),
+    // Nets attendance this year (sessions held up to today), so captains can weigh training too.
+    // Counted by the database: one small row per player instead of every attendance row.
+    q(
+      `with r as (select sp.session_id, sp.player_id, coalesce(sp.attended, false) as attended
+                  from session_players sp join sessions s on s.id = sp.session_id
+                  where s.team_id = $1 and s.session_date >= $2::date and s.session_date <= $3::date)
+       select player_id, (count(*) filter (where attended))::int as came, (select count(distinct session_id) from r)::int as held
+       from r group by player_id`,
+      [team.id, `${now.slice(0, 4)}-01-01`, now],
+    ),
   ]);
-  // Nets attendance this year (sessions held up to today), so captains can weigh training too.
-  const yearRows = nets.filter((r) => r.session_date >= `${now.slice(0, 4)}-01-01` && r.session_date <= now);
-  const held = new Set(yearRows.map((r) => r.session_id)).size;
-  const came = new Map<number, number>();
-  for (const r of yearRows) if (r.attended) came.set(r.player_id, (came.get(r.player_id) ?? 0) + 1);
+  const held = (nets[0]?.held as number | undefined) ?? 0;
+  const came = new Map<number, number>(nets.map((r) => [r.player_id as number, r.came as number]));
   const chosen = chosenRows.map((r) => r.player_id as number);
   const rows = players
     .filter((p) => p.active || chosen.includes(p.id))

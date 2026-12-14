@@ -1,6 +1,7 @@
 // Signed login cookie. Works in middleware (edge) and on the server: uses Web Crypto only.
 export type Area = "app" | "nets" | "admin";
-export type Sess = Partial<Record<Area, number>>; // area -> last activity (ms)
+/** area -> last activity (ms); g: area -> fingerprint of the password used, so changing a password signs everyone out. */
+export type Sess = Partial<Record<Area, number>> & { g?: Partial<Record<Area, string>> };
 
 export const COOKIE = "mkr_sess";
 export const IDLE_MS = 30 * 60 * 1000; // Nets and Admin lock again after 30 minutes without activity
@@ -41,7 +42,7 @@ export async function read(v: string | undefined): Promise<Sess> {
     const ok = await crypto.subtle.verify("HMAC", await key(), unb64(sig), enc.encode(body));
     if (!ok) return {};
     const s = JSON.parse(new TextDecoder().decode(unb64(body)));
-    return typeof s === "object" && s ? (s as Sess) : {};
+    return typeof s === "object" && s && !Array.isArray(s) ? (s as Sess) : {};
   } catch {
     return {};
   }
@@ -50,11 +51,23 @@ export async function read(v: string | undefined): Promise<Sess> {
 /** Drop Nets/Admin unlocks that have been idle too long. */
 export function fresh(s: Sess, now = Date.now()): Sess {
   const out: Sess = {};
-  if (s.app) out.app = s.app;
+  const g: Partial<Record<Area, string>> = {};
+  const keep = (a: Area) => {
+    const fp = s.g?.[a];
+    if (typeof fp === "string" && fp.length <= 64) g[a] = fp;
+  };
+  if (typeof s.app === "number") {
+    out.app = s.app;
+    keep("app");
+  }
   for (const a of ["nets", "admin"] as const) {
     const t = s[a];
-    if (t && now - t < IDLE_MS) out[a] = t;
+    if (typeof t === "number" && now - t < IDLE_MS && t <= now + 60_000) {
+      out[a] = t;
+      keep(a);
+    }
   }
+  if (Object.keys(g).length) out.g = g;
   return out;
 }
 

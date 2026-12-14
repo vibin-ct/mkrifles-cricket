@@ -43,7 +43,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
        from session_players sp join players p on p.id = sp.player_id where sp.session_id = $1 order by p.name`,
       [s.id],
     ),
-    allRows(team.id),
+    allRows(team.id, { sessionId: s.id }),
     // Every active club player not in this session yet, for "Add a player who came". This team first.
     q(
       `select p.id, p.name, t.name as team from players p join teams t on t.id = p.team_id

@@ -62,7 +62,8 @@ export default function PickXI({ mid, rows, chosen, focus }: { mid: number; rows
   const save = () =>
     start(async () => {
       try {
-        await saveXI(mid, [...sel]);
+        const r = await saveXI(mid, [...sel]);
+        if (!r.ok) return toast(r.error ?? "Couldn't save. Reload and try again.", true);
         toast(`Saved · ${n} picked`); // the save already sends back the updated page
       } catch (e) {
         toast(await saveFailed(e), true);

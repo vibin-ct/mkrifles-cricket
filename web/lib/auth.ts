@@ -15,9 +15,9 @@ export function hashPw(pw: string, salt?: Buffer): string {
 }
 
 export function checkPw(pw: string, stored: string | undefined): boolean {
-  if (!pw || !stored) return false;
+  if (!pw || !stored || pw.length > 200) return false;
   const parts = stored.split("$");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3 || !/^[0-9a-f]{32}$/.test(parts[1])) return false;
   const a = Buffer.from(hashPw(pw, Buffer.from(parts[1], "hex")));
   const b = Buffer.from(stored);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -27,9 +27,10 @@ export function checkPw(pw: string, stored: string | undefined): boolean {
 export function recoveryOk(pw: string): boolean {
   const r = process.env.ADMIN_PASSWORD || process.env.APP_PASSWORD;
   if (!r || !pw) return false;
-  const a = Buffer.from(pw);
-  const b = Buffer.from(r);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  // Compare hashes, so neither the content nor the length of the secret leaks through timing.
+  const a = crypto.createHash("sha256").update(pw).digest();
+  const b = crypto.createHash("sha256").update(r).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 async function loadSettings(): Promise<Record<string, string>> {
@@ -78,9 +79,26 @@ export async function writeSess(s: Sess) {
   (await cookies()).set(COOKIE, await sign(s), cookieOpts);
 }
 
+/**
+ * Which password an unlock was made with: part of the stored hash's random salt ("env" when only the
+ * ADMIN_PASSWORD recovery setting exists). A new password has a new salt, so older unlocks stop working.
+ */
+export function fingerprint(area: Area, cfg: Record<string, string>): string {
+  const salt = (cfg[`${area}_pw`] ?? "").split("$")[1];
+  return salt ? salt.slice(0, 16) : "env";
+}
+
+/** Mark an area unlocked in this browser (for the password currently set). */
+export async function grant(sess: Sess, area: Area, cfg?: Record<string, string>) {
+  sess[area] = Date.now();
+  sess.g = { ...sess.g, [area]: fingerprint(area, cfg ?? (await loadSettings())) };
+}
+
 export async function isUnlocked(area: Area): Promise<boolean> {
-  if (!(await lockOn(area))) return true;
-  return Boolean((await getSess())[area]);
+  const cfg = await getSettings();
+  if (!(await lockOn(area, cfg))) return true;
+  const s = await getSess();
+  return Boolean(s[area]) && s.g?.[area] === fingerprint(area, cfg);
 }
 
 /** For pages: send the visitor to the unlock screen if this area is locked. */
@@ -94,22 +112,63 @@ export async function assertArea(area: Area) {
   if (!(await isUnlocked("app")) || !(await isUnlocked(area))) throw new Error("Locked. Please unlock and try again.");
 }
 
-// Simple wrong-password throttle: after 5 failures in a row, wait 60 seconds.
-const fails = new Map<string, { n: number; until: number }>();
-export function throttle(key: string): string | null {
-  const f = fails.get(key);
-  if (f && Date.now() < f.until) return `Too many wrong attempts. Try again in ${Math.ceil((f.until - Date.now()) / 1000)} seconds.`;
-  return null;
-}
-export function recordFail(key: string) {
-  const f = fails.get(key) ?? { n: 0, until: 0 };
-  f.n += 1;
-  if (f.n >= 5) {
-    f.n = 0;
-    f.until = Date.now() + 60_000;
+/*
+ * Wrong-password limit, kept in the database so it holds across all server instances (Vercel runs
+ * several, and each starts empty). Key = area + a hash of the visitor's IP. After 5 wrong tries the
+ * area is closed to that visitor for 1 minute, then 2, 4, 8, up to 15 minutes; it resets after a
+ * correct password or an hour without tries.
+ */
+export const attemptKey = (area: Area, ip: string) => `${area}:${crypto.createHash("sha256").update(ip).digest("hex").slice(0, 32)}`;
+
+/* If the login_attempts table is missing (it couldn't be created), fall back to a per-instance memory
+   count, so sign-in keeps working and guesses are still limited. */
+const mem = new Map<string, { n: number; until: number; at: number }>();
+const lockSecs = (n: number) => (n >= 5 && n % 5 === 0 ? Math.min(60 * 2 ** (n / 5 - 1), 900) : 0);
+const wait = (secs: number) => `Too many wrong attempts. Try again in ${secs < 90 ? `${secs} seconds` : `${Math.ceil(secs / 60)} minutes`}.`;
+const memFail = (key: string) => {
+  const now = Date.now();
+  const f = mem.get(key);
+  const m = f && now - f.at < 3_600_000 ? f : { n: 0, until: 0, at: now };
+  m.n += 1;
+  m.at = now;
+  const s = lockSecs(m.n);
+  if (s) m.until = now + s * 1000;
+  mem.set(key, m);
+};
+
+export async function throttle(key: string): Promise<string | null> {
+  try {
+    const r = await q("select ceil(extract(epoch from (locked_until - now())))::int as s from login_attempts where key = $1 and locked_until > now()", [key]);
+    const secs = r[0]?.s as number | undefined;
+    return secs ? wait(secs) : null;
+  } catch {
+    const f = mem.get(key);
+    return f && f.until > Date.now() ? wait(Math.ceil((f.until - Date.now()) / 1000)) : null;
   }
-  fails.set(key, f);
 }
-export function clearFails(key: string) {
-  fails.delete(key);
+
+export async function recordFail(key: string) {
+  try {
+    const r = await q(
+      `insert into login_attempts (key, fails, updated_at) values ($1, 1, now())
+       on conflict (key) do update set
+         fails = case when login_attempts.updated_at < now() - interval '1 hour' then 1 else login_attempts.fails + 1 end,
+         updated_at = now()
+       returning fails`,
+      [key],
+    );
+    const secs = lockSecs(Number(r[0]?.fails ?? 0));
+    if (secs) await q("update login_attempts set locked_until = now() + make_interval(secs => $2) where key = $1", [key, secs]);
+  } catch {
+    memFail(key);
+  }
+}
+
+export async function clearFails(key: string) {
+  mem.delete(key);
+  try {
+    await q("delete from login_attempts where key = $1 or updated_at < now() - interval '1 day'", [key]);
+  } catch {
+    // table missing: nothing stored there
+  }
 }

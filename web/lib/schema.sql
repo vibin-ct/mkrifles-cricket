@@ -1,5 +1,6 @@
--- Same tables the Streamlit app created (app.py). Used only to set up the local demo database;
--- production already has these tables.
+-- Same tables the Streamlit app created (app.py). Used to set up the local demo/test database.
+-- Production already has these tables; anything added later (login_attempts, indexes) is also
+-- created there by ensureSchema() in lib/db.ts, the first time each server instance connects.
 create table if not exists teams (id serial primary key, name varchar(100) not null unique);
 create table if not exists players (id serial primary key, team_id int not null references teams(id),
   name varchar(100) not null, contact varchar(100) default '', active boolean default true,
@@ -23,3 +24,6 @@ create table if not exists match_players (id serial primary key, match_id int no
   player_id int not null references players(id), unique (match_id, player_id));
 create index if not exists ix_match_players_player_id on match_players (player_id);
 create table if not exists settings (name varchar(50) primary key, value text default '');
+-- Wrong-password counts per area + visitor (IP stored only as a hash), so the limit holds across server instances.
+create table if not exists login_attempts (key varchar(120) primary key, fails int not null default 0,
+  locked_until timestamptz, updated_at timestamptz not null default now());

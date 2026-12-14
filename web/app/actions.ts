@@ -5,10 +5,12 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   assertArea,
+  attemptKey,
   checkPw,
   clearFails,
   getSess,
   getSettings,
+  grant,
   hashPw,
   recordFail,
   recoveryOk,
@@ -19,10 +21,13 @@ import {
 import { q, tx } from "@/lib/db";
 import { today } from "@/lib/rules";
 import type { Area } from "@/lib/session";
+import { amount, clean, idList, isDate, MAX, MAX_AMOUNT, MAX_FEE, posInt, safeNext } from "@/lib/validate";
 
+// Every value below comes from the browser, so each is checked here: ids must be whole numbers,
+// text has a length cap, money a range. All SQL uses $1-style parameters, never pasted-in values.
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
-const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") ? n : "/");
+const id = (f: FormData, k: string) => posInt(s(f, k)) ?? 0;
+const txt = (f: FormData, k: string, max: number) => clean(f.get(k), max);
 const withMsg = (path: string, key: "msg" | "err", text: string) =>
   `${path}${path.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(text)}`;
 const unique = (e: unknown) => /unique|duplicate/i.test(String((e as Error)?.message ?? e));
@@ -31,23 +36,25 @@ const done = () => revalidatePath("/", "layout");
 // ---------------- unlock / lock ----------------
 export async function unlock(f: FormData) {
   const area = s(f, "area") as Area;
+  if (!["app", "nets", "admin"].includes(area)) redirect("/");
   const next = safeNext(s(f, "next") || "/");
   const pw = String(f.get("password") ?? "");
   const back = `/unlock?area=${area}&next=${encodeURIComponent(next)}`;
-  if (!["app", "nets", "admin"].includes(area)) redirect("/");
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const key = `${area}:${ip}`;
-  const wait = throttle(key);
+  // Vercel puts the real visitor address in x-real-ip / first x-forwarded-for entry.
+  const h = await headers();
+  const ip = (h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0] || "local").trim().slice(0, 64);
+  const key = attemptKey(area, ip);
+  const wait = await throttle(key);
   if (wait) redirect(withMsg(back, "err", wait));
   const cfg = await getSettings();
-  const ok = checkPw(pw, cfg[`${area}_pw`]) || (area === "admin" && recoveryOk(pw));
+  const ok = pw.length <= MAX.password && (checkPw(pw, cfg[`${area}_pw`]) || (area === "admin" && recoveryOk(pw)));
   if (!ok) {
-    recordFail(key);
+    await recordFail(key);
     redirect(withMsg(back, "err", "Wrong password."));
   }
-  clearFails(key);
+  await clearFails(key);
   const sess = await getSess();
-  sess[area] = Date.now();
+  await grant(sess, area, cfg);
   await writeSess(sess);
   redirect(next);
 }
@@ -65,24 +72,38 @@ export type SessionInput = {
 
 export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: number; error?: string }> {
   await assertArea("nets");
+  if (!i || typeof i !== "object") return { ok: false, error: "Something went wrong. Reload and try again." };
+  const team = posInt(i.team_id);
+  const editId = i.id == null ? null : posInt(i.id);
+  if (!team || (i.id != null && !editId)) return { ok: false, error: "Something went wrong. Reload and try again." };
   if (!isDate(i.session_date)) return { ok: false, error: "Pick a date." };
-  if (!i.players.length) return { ok: false, error: "Select at least one player." };
-  const fee = Math.max(0, Number(i.fee) || 0);
+  const players = idList(i.players);
+  if (!players.length) return { ok: false, error: "Select at least one player." };
+  const fee = amount(i.fee ?? 0, MAX_FEE);
+  if (fee == null) return { ok: false, error: `The fee must be between £0 and £${MAX_FEE}.` };
+  const venue = clean(i.venue, MAX.venue);
+  const notes = clean(i.notes, MAX.notes);
+  if (venue == null) return { ok: false, error: `Keep the venue under ${MAX.venue} characters.` };
+  if (notes == null) return { ok: false, error: `Keep the notes under ${MAX.notes} characters.` };
   try {
     const id = await tx(async (t) => {
-      let sid = i.id;
+      let sid = editId;
       if (sid) {
-        await t("update sessions set session_date = $1::date, venue = $2, fee = $3, notes = $4 where id = $5",
-          [i.session_date, i.venue.trim(), fee, i.notes.trim(), sid]);
+        const r = await t("update sessions set session_date = $1::date, venue = $2, fee = $3, notes = $4 where id = $5 returning id",
+          [i.session_date, venue, fee, notes, sid]);
+        if (!r.length) return null;
       } else {
         const r = await t(
-          "insert into sessions (team_id, session_date, venue, fee, notes) values ($1, $2::date, $3, $4, $5) returning id",
-          [i.team_id, i.session_date, i.venue.trim(), fee, i.notes.trim()],
+          "insert into sessions (team_id, session_date, venue, fee, notes) select $1, $2::date, $3, $4, $5 where exists (select 1 from teams where id = $1) returning id",
+          [team, i.session_date, venue, fee, notes],
         );
+        if (!r.length) return null;
         sid = r[0].id as number;
       }
       const have = new Set((await t("select player_id from session_players where session_id = $1", [sid])).map((r) => r.player_id as number));
-      const want = new Set(i.players.map(Number));
+      // Only real players: unknown ids are ignored instead of failing the whole save.
+      const real = new Set((await t("select id from players where id = any($1::int[])", [players])).map((r) => r.id as number));
+      const want = new Set(players.filter((p) => real.has(p)));
       const add = [...want].filter((p) => !have.has(p));
       const drop = [...have].filter((p) => !want.has(p));
       if (add.length)
@@ -94,6 +115,7 @@ export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: 
       if (drop.length) await t("delete from session_players where session_id = $1 and player_id = any($2::int[])", [sid, drop]);
       return sid!;
     });
+    if (!id) return { ok: false, error: "That session or team no longer exists." };
     done();
     return { ok: true, id };
   } catch (e) {
@@ -104,13 +126,13 @@ export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: 
 
 export async function deleteSession(f: FormData) {
   await assertArea("nets");
-  const id = Number(s(f, "id"));
+  const sid = id(f, "id");
   await tx(async (t) => {
-    await t("delete from session_players where session_id = $1", [id]);
-    await t("delete from sessions where id = $1", [id]);
+    await t("delete from session_players where session_id = $1", [sid]);
+    await t("delete from sessions where id = $1", [sid]);
   });
   done();
-  redirect(withMsg(`/nets?team=${s(f, "team")}`, "msg", "Session deleted"));
+  redirect(withMsg(`/nets?team=${id(f, "team")}`, "msg", "Session deleted"));
 }
 
 /**
@@ -122,7 +144,8 @@ export async function addSessionPlayers(
   ids: number[],
 ): Promise<{ ok: boolean; rows?: { id: number; player_id: number; name: string; attended: boolean; paid: boolean; amount: number; paid_date: string | null }[]; error?: string }> {
   await assertArea("nets");
-  const want = [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  const want = idList(ids);
+  if (!posInt(sid)) return { ok: false, error: "This session no longer exists." };
   if (!want.length) return { ok: false, error: "Pick at least one player." };
   const added = await tx(async (t) => {
     if (!(await t("select 1 from sessions where id = $1", [sid])).length) return null;
@@ -153,6 +176,7 @@ export type AttRow = { id: number; attended: boolean; paid: boolean; amount: num
 /** Save attendance. Paid with no amount = the session fee. Only changed rows are written, in one statement. */
 export async function saveAttendance(sid: number, rows: AttRow[]): Promise<{ ok: boolean; changed: number }> {
   await assertArea("nets");
+  if (!posInt(sid) || !Array.isArray(rows) || rows.length > 500) return { ok: false, changed: 0 };
   const [feeRow, curRows] = await Promise.all([
     q("select coalesce(fee, 0)::float8 as fee from sessions where id = $1", [sid]),
     q(
@@ -167,9 +191,11 @@ export async function saveAttendance(sid: number, rows: AttRow[]): Promise<{ ok:
   const now = today();
   const upd: { id: number; att: boolean; paid: boolean; amt: number; pdt: string | null }[] = [];
   for (const r of rows) {
+    if (!r || typeof r !== "object") continue;
     const o = cur.get(r.id);
     if (!o) continue; // not in this session
-    let amt = r.amount == null || Number.isNaN(r.amount) ? 0 : Math.max(0, Number(r.amount));
+    // Blank, negative, not-a-number or over £10,000 counts as nothing paid.
+    let amt = r.amount == null ? 0 : (amount(r.amount, MAX_AMOUNT) ?? 0);
     const paid = Boolean(r.paid);
     if (paid && amt === 0) amt = fee;
     let pdt = r.paid_date && isDate(r.paid_date) ? r.paid_date : null;
@@ -194,45 +220,51 @@ export async function saveAttendance(sid: number, rows: AttRow[]): Promise<{ ok:
 // ---------------- Team ----------------
 export async function createMatch(f: FormData) {
   await assertArea("app");
-  const tour = Number(s(f, "tournament_id"));
-  const team = Number(s(f, "team_id"));
+  const tour = id(f, "tournament_id");
+  const team = id(f, "team_id");
   const date = s(f, "match_date");
-  const opp = s(f, "opponent");
+  const opp = txt(f, "opponent", MAX.opponent);
+  const venue = txt(f, "venue", MAX.venue);
   const back = `/team?t=${tour}&team=${team}`;
-  if (!opp) redirect(withMsg(back, "err", "Enter the opponent's name."));
+  if (!opp) redirect(withMsg(back, "err", opp == null ? "Keep the opponent's name under 100 characters." : "Enter the opponent's name."));
+  if (venue == null) redirect(withMsg(back, "err", "Keep the venue under 100 characters."));
   if (!isDate(date)) redirect(withMsg(back, "err", "Pick a date."));
-  let id = 0;
+  let mid = 0;
   try {
     const r = await q(
       `insert into matches (tournament_id, team_id, match_date, opponent, venue, home_away, notes)
-       values ($1, $2, $3::date, $4, $5, $6, '') returning id`,
-      [tour, team, date, opp, s(f, "venue"), s(f, "home_away") === "Away" ? "Away" : "Home"],
+       select $1, $2, $3::date, $4, $5, $6, ''
+       where exists (select 1 from tournaments where id = $1) and exists (select 1 from teams where id = $2) returning id`,
+      [tour, team, date, opp, venue, s(f, "home_away") === "Away" ? "Away" : "Home"],
     );
-    id = r[0].id;
+    if (!r.length) redirect(withMsg(back, "err", "That tournament or team no longer exists."));
+    mid = r[0].id;
   } catch (e) {
     if (unique(e)) redirect(withMsg(back, "err", "That match day already exists."));
     throw e;
   }
   done();
-  redirect(withMsg(`/team/xi?t=${tour}&team=${team}&m=${id}`, "msg", "Match day created. Now pick the XI."));
+  redirect(withMsg(`/team/xi?t=${tour}&team=${team}&m=${mid}`, "msg", "Match day created. Now pick the XI."));
 }
 
 export async function updateMatch(f: FormData) {
   await assertArea("app");
-  const id = Number(s(f, "id"));
-  const tour = Number(s(f, "t"));
-  const team = Number(s(f, "team"));
+  const mid = id(f, "id");
+  const tour = id(f, "t");
+  const team = id(f, "team");
   const date = s(f, "match_date");
-  const opp = s(f, "opponent");
+  const opp = txt(f, "opponent", MAX.opponent);
+  const venue = txt(f, "venue", MAX.venue);
   // Return to the screen the edit came from (the match's Pick XI), only ever a Team page.
-  const b = s(f, "back");
-  const back = b.startsWith("/team") && !b.startsWith("//") ? b : `/team?t=${tour}&team=${team}`;
-  if (!opp) redirect(withMsg(back, "err", "Enter the opponent's name."));
+  const b = safeNext(s(f, "back"));
+  const back = /^\/team([/?]|$)/.test(b) ? b : `/team?t=${tour}&team=${team}`;
+  if (!opp) redirect(withMsg(back, "err", opp == null ? "Keep the opponent's name under 100 characters." : "Enter the opponent's name."));
+  if (venue == null) redirect(withMsg(back, "err", "Keep the venue under 100 characters."));
   if (!isDate(date)) redirect(withMsg(back, "err", "Pick a date."));
   try {
     await q(
       "update matches set match_date = $1::date, opponent = $2, venue = $3, home_away = $4 where id = $5 and tournament_id = $6 and team_id = $7",
-      [date, opp, s(f, "venue"), s(f, "home_away") === "Away" ? "Away" : "Home", id, tour, team],
+      [date, opp, venue, s(f, "home_away") === "Away" ? "Away" : "Home", mid, tour, team],
     );
   } catch (e) {
     if (unique(e)) redirect(withMsg(back, "err", "A match day against that opponent on that date already exists."));
@@ -244,25 +276,35 @@ export async function updateMatch(f: FormData) {
 
 export async function deleteMatch(f: FormData) {
   await assertArea("app");
-  const id = Number(s(f, "id"));
+  const mid = id(f, "id");
   await tx(async (t) => {
-    await t("delete from match_players where match_id = $1", [id]);
-    await t("delete from matches where id = $1", [id]);
+    await t("delete from match_players where match_id = $1", [mid]);
+    await t("delete from matches where id = $1", [mid]);
   });
   done();
-  redirect(withMsg(`/team?t=${s(f, "t")}&team=${s(f, "team")}`, "msg", "Match day deleted"));
+  redirect(withMsg(`/team?t=${id(f, "t")}&team=${id(f, "team")}`, "msg", "Match day deleted"));
 }
 
-export async function saveXI(mid: number, players: number[]): Promise<{ ok: boolean }> {
+/** Most players a match day can have picked (the XI plus a few reserves); the screen itself stops at 11. */
+const XI_MAX = 15;
+
+export async function saveXI(mid: number, players: number[]): Promise<{ ok: boolean; error?: string }> {
   await assertArea("app");
-  await tx(async (t) => {
+  const ids = idList(players);
+  if (!posInt(mid)) return { ok: false, error: "This match day no longer exists." };
+  if (ids.length > XI_MAX) return { ok: false, error: `Pick at most ${XI_MAX} players.` };
+  const ok = await tx(async (t) => {
+    if (!(await t("select 1 from matches where id = $1", [mid])).length) return false;
+    const real = new Set((await t("select id from players where id = any($1::int[])", [ids])).map((r) => r.id as number));
     const have = new Set((await t("select player_id from match_players where match_id = $1", [mid])).map((r) => r.player_id as number));
-    const want = new Set(players.map(Number));
+    const want = new Set(ids.filter((p) => real.has(p)));
     const add = [...want].filter((p) => !have.has(p));
     const drop = [...have].filter((p) => !want.has(p));
     if (add.length) await t("insert into match_players (match_id, player_id) select $1, unnest($2::int[])", [mid, add]);
     if (drop.length) await t("delete from match_players where match_id = $1 and player_id = any($2::int[])", [mid, drop]);
+    return true;
   });
+  if (!ok) return { ok: false, error: "This match day no longer exists." };
   done();
   return { ok: true };
 }
@@ -272,8 +314,8 @@ const ADMIN = (tab: string, _extra = "") => `/admin?tab=${tab}`; // tab = the se
 
 export async function addTeam(f: FormData) {
   await assertArea("admin");
-  const n = s(f, "name");
-  if (!n) redirect(withMsg(ADMIN("teams"), "err", "Enter a team name."));
+  const n = txt(f, "name", MAX.name);
+  if (!n) redirect(withMsg(ADMIN("teams"), "err", n == null ? "Keep the name under 100 characters." : "Enter a team name."));
   try {
     await q("insert into teams (name) values ($1)", [n]);
   } catch (e) {
@@ -286,10 +328,10 @@ export async function addTeam(f: FormData) {
 
 export async function renameTeam(f: FormData) {
   await assertArea("admin");
-  const n = s(f, "name");
-  if (!n) redirect(withMsg(ADMIN("teams"), "err", "Enter a team name."));
+  const n = txt(f, "name", MAX.name);
+  if (!n) redirect(withMsg(ADMIN("teams"), "err", n == null ? "Keep the name under 100 characters." : "Enter a team name."));
   try {
-    await q("update teams set name = $1 where id = $2", [n, Number(s(f, "id"))]);
+    await q("update teams set name = $1 where id = $2", [n, id(f, "id")]);
   } catch (e) {
     if (unique(e)) redirect(withMsg(ADMIN("teams"), "err", "That name is taken."));
     throw e;
@@ -300,15 +342,17 @@ export async function renameTeam(f: FormData) {
 
 /* Teams are locked against deletion by default. An admin unlocks one first; the ids of unlocked
    teams are kept in the "teams_unlocked" setting, so new teams start locked too. */
-const unlockedTeams = (cfg: Record<string, string>) => new Set((cfg.teams_unlocked ?? "").split(",").filter(Boolean).map(Number));
+const unlockedTeams = (cfg: Record<string, string>) =>
+  new Set((cfg.teams_unlocked ?? "").split(",").map((v) => posInt(v)).filter((v): v is number => v != null));
 
 export async function setTeamLock(f: FormData) {
   await assertArea("admin");
-  const id = Number(s(f, "id"));
+  const tid = id(f, "id");
+  if (!tid) redirect(ADMIN("teams"));
   const lock = s(f, "lock") === "1";
   const ids = unlockedTeams(await getSettings());
-  if (lock) ids.delete(id);
-  else ids.add(id);
+  if (lock) ids.delete(tid);
+  else ids.add(tid);
   await setSetting("teams_unlocked", [...ids].join(","));
   done();
   redirect(withMsg(ADMIN("teams"), "msg", lock ? "Team locked" : "Team unlocked. It can now be removed."));
@@ -316,17 +360,17 @@ export async function setTeamLock(f: FormData) {
 
 export async function deleteTeam(f: FormData) {
   await assertArea("admin");
-  const id = Number(s(f, "id"));
+  const tid = id(f, "id");
   const unlocked = unlockedTeams(await getSettings());
-  if (!unlocked.has(id)) redirect(withMsg(ADMIN("teams"), "err", "This team is locked. Unlock it first to remove it."));
+  if (!unlocked.has(tid)) redirect(withMsg(ADMIN("teams"), "err", "This team is locked. Unlock it first to remove it."));
   const used = await q(
     `select (select count(*) from players where team_id = $1)::int + (select count(*) from sessions where team_id = $1)::int
             + (select count(*) from matches where team_id = $1)::int as n`,
-    [id],
+    [tid],
   );
   if (used[0].n > 0) redirect(withMsg(ADMIN("teams"), "err", "This team has players, sessions or match days, so it can't be removed. Move or remove its players first."));
-  await q("delete from teams where id = $1", [id]);
-  unlocked.delete(id);
+  await q("delete from teams where id = $1", [tid]);
+  unlocked.delete(tid);
   await setSetting("teams_unlocked", [...unlocked].join(","));
   done();
   redirect(withMsg(ADMIN("teams"), "msg", "Team removed"));
@@ -334,9 +378,9 @@ export async function deleteTeam(f: FormData) {
 
 export async function renameClub(f: FormData) {
   await assertArea("admin");
-  const n = s(f, "name");
-  if (!n) redirect(withMsg(ADMIN("teams"), "err", "Enter the club name."));
-  await setSetting("club_name", n.slice(0, 100));
+  const n = txt(f, "name", MAX.name);
+  if (!n) redirect(withMsg(ADMIN("teams"), "err", n == null ? "Keep the name under 100 characters." : "Enter the club name."));
+  await setSetting("club_name", n);
   done();
   redirect(withMsg(ADMIN("teams"), "msg", "Club name saved"));
 }
@@ -353,12 +397,18 @@ const role = (v: string) => (["bat", "ball", "both"].includes(v) ? v : "");
 
 export async function addPlayer(f: FormData) {
   await assertArea("admin");
-  const team = Number(s(f, "team_id"));
+  const team = id(f, "team_id");
   const back = ADMIN("players", `&team=${team}`);
-  const n = s(f, "name");
-  if (!n) redirect(withMsg(back, "err", "Enter the player's name."));
+  const n = txt(f, "name", MAX.name);
+  const contact = txt(f, "contact", MAX.contact);
+  if (!n) redirect(withMsg(back, "err", n == null ? "Keep the name under 100 characters." : "Enter the player's name."));
+  if (contact == null) redirect(withMsg(back, "err", "Keep the contact under 100 characters."));
   try {
-    await q("insert into players (team_id, name, contact, active, role) values ($1, $2, $3, true, $4)", [team, n, s(f, "contact"), role(s(f, "role"))]);
+    const r = await q(
+      "insert into players (team_id, name, contact, active, role) select $1, $2, $3, true, $4 where exists (select 1 from teams where id = $1) returning id",
+      [team, n, contact, role(s(f, "role"))],
+    );
+    if (!r.length) redirect(withMsg(back, "err", "That team no longer exists."));
   } catch (e) {
     if (unique(e)) redirect(withMsg(back, "err", "A player with that name is already in this team."));
     throw e;
@@ -369,19 +419,17 @@ export async function addPlayer(f: FormData) {
 
 export async function updatePlayer(f: FormData) {
   await assertArea("admin");
-  const team = s(f, "team_id");
+  const team = id(f, "team_id");
   const back = ADMIN("players", `&team=${team}`);
-  const n = s(f, "name");
-  if (!n) redirect(withMsg(back, "err", "Name can't be empty."));
+  const n = txt(f, "name", MAX.name);
+  const contact = txt(f, "contact", MAX.contact);
+  if (!n) redirect(withMsg(back, "err", n == null ? "Keep the name under 100 characters." : "Name can't be empty."));
+  if (contact == null) redirect(withMsg(back, "err", "Keep the contact under 100 characters."));
   try {
-    await q("update players set name = $1, contact = $2, role = $3, active = $4, team_id = $5 where id = $6", [
-      n,
-      s(f, "contact"),
-      role(s(f, "role")),
-      f.get("active") === "on",
-      Number(team),
-      Number(s(f, "id")),
-    ]);
+    await q(
+      "update players set name = $1, contact = $2, role = $3, active = $4, team_id = $5 where id = $6 and exists (select 1 from teams where id = $5)",
+      [n, contact, role(s(f, "role")), f.get("active") === "on", team, id(f, "id")],
+    );
   } catch (e) {
     if (unique(e)) redirect(withMsg(back, "err", "A player with that name is already in this team."));
     throw e;
@@ -393,28 +441,30 @@ export async function updatePlayer(f: FormData) {
 /** Delete a player with no history; players with sessions or matches are retired so records are kept. */
 export async function removePlayer(f: FormData) {
   await assertArea("admin");
-  const id = Number(s(f, "id"));
-  const back = ADMIN("players", `&team=${s(f, "team_id")}`);
+  const pid = id(f, "id");
+  const back = ADMIN("players", `&team=${id(f, "team_id")}`);
   const used = await q(
     "select (select count(*) from session_players where player_id = $1)::int + (select count(*) from match_players where player_id = $1)::int as n",
-    [id],
+    [pid],
   );
   if (used[0].n > 0) {
-    await q("update players set active = false where id = $1", [id]);
+    await q("update players set active = false where id = $1", [pid]);
     done();
     redirect(withMsg(back, "msg", "Player has history, so they were retired instead of deleted"));
   }
-  await q("delete from players where id = $1", [id]);
+  await q("delete from players where id = $1", [pid]);
   done();
   redirect(withMsg(back, "msg", "Player deleted"));
 }
 
 export async function addTournament(f: FormData) {
   await assertArea("admin");
-  const n = s(f, "name");
-  if (!n) redirect(withMsg(ADMIN("tournaments"), "err", "Enter a tournament name."));
+  const n = txt(f, "name", MAX.name);
+  const season = txt(f, "season", MAX.season);
+  if (!n) redirect(withMsg(ADMIN("tournaments"), "err", n == null ? "Keep the name under 100 characters." : "Enter a tournament name."));
+  if (season == null) redirect(withMsg(ADMIN("tournaments"), "err", `Keep the season under ${MAX.season} characters.`));
   try {
-    await q("insert into tournaments (name, season, active) values ($1, $2, true)", [n, s(f, "season")]);
+    await q("insert into tournaments (name, season, active) values ($1, $2, true)", [n, season]);
   } catch (e) {
     if (unique(e)) redirect(withMsg(ADMIN("tournaments"), "err", "That tournament already exists."));
     throw e;
@@ -425,10 +475,12 @@ export async function addTournament(f: FormData) {
 
 export async function updateTournament(f: FormData) {
   await assertArea("admin");
-  const n = s(f, "name");
-  if (!n) redirect(withMsg(ADMIN("tournaments"), "err", "Name can't be empty."));
+  const n = txt(f, "name", MAX.name);
+  const season = txt(f, "season", MAX.season);
+  if (!n) redirect(withMsg(ADMIN("tournaments"), "err", n == null ? "Keep the name under 100 characters." : "Name can't be empty."));
+  if (season == null) redirect(withMsg(ADMIN("tournaments"), "err", `Keep the season under ${MAX.season} characters.`));
   try {
-    await q("update tournaments set name = $1, season = $2, active = $3 where id = $4", [n, s(f, "season"), f.get("active") === "on", Number(s(f, "id"))]);
+    await q("update tournaments set name = $1, season = $2, active = $3 where id = $4", [n, season, f.get("active") === "on", id(f, "id")]);
   } catch (e) {
     if (unique(e)) redirect(withMsg(ADMIN("tournaments"), "err", "Two tournaments can't have the same name."));
     throw e;
@@ -439,14 +491,14 @@ export async function updateTournament(f: FormData) {
 
 export async function removeTournament(f: FormData) {
   await assertArea("admin");
-  const id = Number(s(f, "id"));
-  const used = await q("select count(*)::int as n from matches where tournament_id = $1", [id]);
+  const tid = id(f, "id");
+  const used = await q("select count(*)::int as n from matches where tournament_id = $1", [tid]);
   if (used[0].n > 0) {
-    await q("update tournaments set active = false where id = $1", [id]);
+    await q("update tournaments set active = false where id = $1", [tid]);
     done();
     redirect(withMsg(ADMIN("tournaments"), "msg", "It has match days, so it was made inactive instead"));
   }
-  await q("delete from tournaments where id = $1", [id]);
+  await q("delete from tournaments where id = $1", [tid]);
   done();
   redirect(withMsg(ADMIN("tournaments"), "msg", "Tournament deleted"));
 }
@@ -461,7 +513,7 @@ export async function setLock(f: FormData) {
   await setSetting(`${area}_lock`, on ? "1" : "0");
   if (on) {
     const sess = await getSess();
-    sess[area as Area] = Date.now(); // don't lock out the admin who just turned it on
+    await grant(sess, area as Area, cfg); // don't lock out the admin who just turned it on
     await writeSess(sess);
   }
   done();
@@ -480,8 +532,15 @@ export async function changePassword(f: FormData) {
     if (!(checkPw(cur, cfg.admin_pw) || recoveryOk(cur))) redirect(withMsg(ADMIN("access"), "err", "The current admin password is wrong."));
   }
   if (pw.length < 6) redirect(withMsg(ADMIN("access"), "err", "Use at least 6 characters."));
+  if (pw.length > MAX.password) redirect(withMsg(ADMIN("access"), "err", `Use at most ${MAX.password} characters.`));
   if (pw !== again) redirect(withMsg(ADMIN("access"), "err", "The two new passwords don't match."));
-  await setSetting(`${area}_pw`, hashPw(pw));
+  const hashed = hashPw(pw);
+  await setSetting(`${area}_pw`, hashed);
+  // Everyone else signed in with the old password is signed out; this admin stays in.
+  const sess = await getSess();
+  await grant(sess, area as Area, { [`${area}_pw`]: hashed });
+  if (area !== "admin" && sess.admin) await grant(sess, "admin");
+  await writeSess(sess);
   done();
   redirect(withMsg(ADMIN("access"), "msg", "Password changed"));
 }

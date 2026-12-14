@@ -12,13 +12,14 @@ import {
   renameTeam,
   setLock,
   setTeamLock,
-  updatePlayer,
   updateTournament,
 } from "@/app/actions";
+import { RolePicker, TeamSelect } from "@/components/AdminFields";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
+import PlayerEdit from "@/components/PlayerEdit";
 import ScrollToSection from "@/components/ScrollToSection";
 import Shell from "@/components/Shell";
-import { Ball, Bat, Lock, Pencil, Plus, Trash, Unlock } from "@/components/Icons";
+import { Lock, Pencil, Plus, Trash, Unlock } from "@/components/Icons";
 import { Pill } from "@/components/ui";
 import { getSettings, lockOn, requireArea } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -50,6 +51,7 @@ export default async function AdminPage() {
   const perTeam = new Map(counts.map((r) => [r.team_id as number, r.n as number]));
   const unlocked = new Set((cfg.teams_unlocked ?? "").split(",").filter(Boolean).map(Number)); // teams allowed to be removed
   const active = players.filter((p) => p.active).length;
+  const teamOpts = teams.map((x) => ({ id: x.id, name: x.name }));
 
   return (
     <Shell section="admin">
@@ -203,22 +205,7 @@ Teams stay locked so they can't be deleted by mistake.`}
                 </ConfirmSubmit>
               </form>
             }
-            edit={
-              <form action={updatePlayer} className="flex flex-col gap-2.5">
-                <input type="hidden" name="id" value={p.id} />
-                <input name="name" required defaultValue={p.name} aria-label="Name" className="field" />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <TeamSelect teams={teams} value={p.team_id} />
-                  <input name="contact" defaultValue={p.contact} placeholder="Phone (optional)" aria-label="Phone" inputMode="tel" className="field" />
-                </div>
-                <RolePicker value={p.role} />
-                <label className="flex items-center gap-2.5 text-[15px] font-medium">
-                  <input type="checkbox" name="active" defaultChecked={p.active} className="h-5 w-5 accent-club" />
-                  Active (shows in new sessions and Pick XI)
-                </label>
-                <button className="btn-primary">Save</button>
-              </form>
-            }
+            edit={<PlayerEdit p={p} teams={teamOpts} />}
           />
         ))}
       </section>
@@ -329,57 +316,6 @@ function Row({
       </details>
       {extra && <div className="absolute right-1.5 top-[6px]">{extra}</div>}
     </div>
-  );
-}
-
-function TeamSelect({ teams, value }: { teams: Team[]; value?: number }) {
-  return (
-    <select name="team_id" defaultValue={value ?? teams[0]?.id} aria-label="Team" className="field">
-      {teams.map((t) => (
-        <option key={t.id} value={t.id}>
-          {t.name}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/** Bat / Ball / All-rounder tiles. Plain radio buttons styled as tiles, so it needs no JavaScript. */
-function RolePicker({ value }: { value?: string }) {
-  const opts = [
-    { k: "bat", label: "Bat", bat: true, ball: false },
-    { k: "ball", label: "Ball", bat: false, ball: true },
-    { k: "both", label: "All-rounder", bat: true, ball: true },
-  ];
-  return (
-    <fieldset>
-      <legend className="label">Plays as</legend>
-      <div className="grid grid-cols-3 gap-2">
-        {opts.map((o) => (
-          <label
-            key={o.k}
-            className="group/r flex h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-club/20 bg-white/70 text-[13px] font-semibold text-club-ink2 transition active:scale-[.97] has-[:checked]:border-club has-[:checked]:bg-club has-[:checked]:text-onclub has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-club/40"
-          >
-            <input type="radio" name="role" value={o.k} defaultChecked={value === o.k} className="sr-only" />
-            <span className="flex gap-0.5">
-              {o.bat && (
-                <>
-                  <Bat className="h-5 w-5 group-has-[:checked]/r:hidden" />
-                  <Bat className="hidden h-5 w-5 group-has-[:checked]/r:block" color="currentColor" />
-                </>
-              )}
-              {o.ball && (
-                <>
-                  <Ball className="h-5 w-5 group-has-[:checked]/r:hidden" />
-                  <Ball className="hidden h-5 w-5 group-has-[:checked]/r:block" color="currentColor" />
-                </>
-              )}
-            </span>
-            {o.label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 

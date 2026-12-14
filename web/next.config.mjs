@@ -1,3 +1,24 @@
+/*
+ * Content Security Policy: the page may only load scripts, styles, images and data from this site.
+ * Inline scripts/styles are needed by Next.js and the splash screen; 'unsafe-eval' only in dev (hot reload).
+ * Nothing is ever loaded from another site, so an injected <script src=…> or a data leak to another host is blocked.
+ */
+const dev = process.env.NODE_ENV !== "production";
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self'${dev ? " ws: wss:" : ""}`,
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Which build this is. The app compares it with the server's and reloads itself after a new deploy.
@@ -17,6 +38,10 @@ const nextConfig = {
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "Referrer-Policy", value: "same-origin" },
         { key: "X-Frame-Options", value: "DENY" },
+        { key: "Content-Security-Policy", value: CSP },
+        { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+        { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
       ],
     }];
   },

@@ -24,7 +24,21 @@ export async function getPlayers(teamId: number, activeOnly = false): Promise<Pl
   )) as Player[];
 }
 
-export async function allRows(teamId?: number): Promise<CalcRow[]> {
+/**
+ * Attendance rows with money worked out, for a team (or the whole club). Narrow it to one session or
+ * a date range whenever possible: the database then reads only those rows, using its indexes.
+ */
+export async function allRows(teamId?: number, opts: { sessionId?: number; from?: string; to?: string } = {}): Promise<CalcRow[]> {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const add = (sql: string, v: unknown) => {
+    params.push(v);
+    where.push(sql.replace("?", `$${params.length}`));
+  };
+  if (opts.sessionId) add("sp.session_id = ?", opts.sessionId);
+  else if (teamId) add("s.team_id = ?", teamId);
+  if (opts.from) add("s.session_date >= ?::date", opts.from);
+  if (opts.to) add("s.session_date <= ?::date", opts.to);
   const rows = (await q(
     `select sp.id, sp.session_id, s.team_id, t.name as team, s.session_date::text as session_date,
             coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee, sp.player_id, p.name as player,
@@ -32,8 +46,8 @@ export async function allRows(teamId?: number): Promise<CalcRow[]> {
             coalesce(sp.amount_paid, 0)::float8 as amount_paid, sp.paid_date::text as paid_date
      from session_players sp join sessions s on s.id = sp.session_id
      join teams t on t.id = s.team_id join players p on p.id = sp.player_id
-     ${teamId ? "where s.team_id = $1" : ""}`,
-    teamId ? [teamId] : [],
+     ${where.length ? `where ${where.join(" and ")}` : ""}`,
+    params,
   )) as RawRow[];
   const now = today();
   return rows.map((r) => calc(r, now));

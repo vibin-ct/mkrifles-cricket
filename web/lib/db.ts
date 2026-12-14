@@ -95,11 +95,46 @@ async function make(): Promise<DB> {
   const gate = slots(MAX);
   const wrap = (c: any): Q => async (t, p = []) => Array.from(await c.unsafe(t, arrayParams(p) as any[])) as Row[];
   const run = wrap(sql);
+  await ensureSchema(run);
   return {
     query: (t, p) => gate(() => run(t, p)),
     tx: (fn) => gate(() => sql.begin((t: any) => fn(wrap(t)))) as any,
     close: () => sql.end({ timeout: 0 }),
   };
+}
+
+/**
+ * Tables and indexes added after the Streamlit app created the database. Checked once per server
+ * instance with one catalog query; only missing ones are created, so a normal start runs no DDL.
+ * A failure here is logged and ignored: the app works without them (slower lookups, per-instance
+ * password limit), and the next instance tries again.
+ */
+export const ENSURE: { name: string; sql: string }[] = [
+  {
+    name: "login_attempts",
+    sql: `create table if not exists login_attempts (key varchar(120) primary key, fails int not null default 0,
+          locked_until timestamptz, updated_at timestamptz not null default now())`,
+  },
+  // Postgres doesn't index foreign keys by itself; the unique constraints cover the others.
+  { name: "ix_session_players_player_id", sql: "create index if not exists ix_session_players_player_id on session_players (player_id)" },
+  { name: "ix_match_players_player_id", sql: "create index if not exists ix_match_players_player_id on match_players (player_id)" },
+  { name: "ix_matches_team_id", sql: "create index if not exists ix_matches_team_id on matches (team_id)" },
+];
+
+async function ensureSchema(run: Q) {
+  try {
+    const have = new Set(
+      (
+        await run(
+          `select tablename::text as n from pg_tables where schemaname = current_schema()
+           union all select indexname::text from pg_indexes where schemaname = current_schema()`,
+        )
+      ).map((r) => r.n as string),
+    );
+    for (const e of ENSURE) if (!have.has(e.name)) await run(e.sql);
+  } catch (e) {
+    console.error("ensureSchema failed:", (e as Error).message);
+  }
 }
 
 const g = globalThis as unknown as { __nmdb?: Promise<DB> };

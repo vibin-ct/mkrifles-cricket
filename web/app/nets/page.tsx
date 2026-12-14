@@ -21,7 +21,13 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
     );
   const [sessions, rows] = await Promise.all([getSessions(team.id), allRows(team.id)]);
   const now = today();
-  const cards = sessions.map((s) => summarise(s, rows, now));
+  const bySession = new Map<number, typeof rows>();
+  for (const r of rows) {
+    const list = bySession.get(r.session_id);
+    if (list) list.push(r);
+    else bySession.set(r.session_id, [r]);
+  }
+  const cards = sessions.map((s) => summarise(s, bySession.get(s.id) ?? [], now));
   const open = cards.filter((c) => !c.completed);
   const doneList = cards.filter((c) => c.completed);
   const showAll = sp.all === "1";
