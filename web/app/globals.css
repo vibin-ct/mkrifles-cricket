@@ -33,7 +33,7 @@
     --ink2: 214 224 222;
     --muted: 160 174 172;
     --soft: 138 152 150;
-    --bg: 13 22 19;
+    --bg: 9 19 20;
     --on-club: 4 32 29;
     --paper: 44 60 53;
     --cta: 20 184 166; /* #14B8A6 */
@@ -50,7 +50,7 @@ body {
 @media (prefers-color-scheme: dark) {
   /* Same teal as the status bar (theme-color), so the bar and the page top read as one surface. */
   html {
-    background: #0b211a;
+    background: #1d5c55;
   }
   /* Let the fixed glow layer (.app-bg) show through the page body. */
   body {
@@ -82,9 +82,9 @@ body {
 }
 @media (prefers-color-scheme: dark) {
   .app-bg {
-    /* Deep forest green, top to bottom. Starts exactly at the status-bar colour (#0b211a) so there is
-       no seam under the clock. */
-    background: linear-gradient(180deg, #0b211a 0%, #0c1c17 45%, #0d1613 100%);
+    /* Teal-green glow at the top fading to near-black. Starts exactly at the status-bar colour
+       (#1d5c55) so there is no seam under the clock. */
+    background: linear-gradient(180deg, #1d5c55 0%, #1a524d 8%, #133f3c 22%, #0c2427 45%, #091415 70%, #091314 100%);
   }
 }
 
@@ -230,4 +230,4 @@ body {
 @keyframes splash-twinkle { 0% { opacity: 0; transform: scale(0) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } 100% { opacity: 0; transform: scale(.2) rotate(90deg); } }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .splash { display: none; } }
-@media (prefers-color-scheme: dark) { .splash { background: linear-gradient(180deg, #0b211a 0%, #0c1c17 45%, #0d1613 100%); } }
+@media (prefers-color-scheme: dark) { .splash { background: linear-gradient(180deg, #1d5c55 0%, #1a524d 8%, #133f3c 22%, #0c2427 45%, #091415 70%, #091314 100%); } }
