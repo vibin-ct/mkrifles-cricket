@@ -21,5 +21,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/|icons/|sw.js|manifest.webmanifest|favicon.ico).*)"],
+  // api/club/ is the live "who's available" check: it runs by itself, so it must not count as activity (or cost a step).
+  matcher: ["/((?!_next/|api/club/|icons/|sw.js|manifest.webmanifest|favicon.ico).*)"],
 };

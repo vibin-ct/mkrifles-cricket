@@ -98,7 +98,10 @@ export const owing = (rows: CalcRow[]) => rows.filter((r) => owes(r.status));
 export type Upcoming = {
   id: number; session_date: string; venue: string; fee: number; team: string;
   available: number; notAvailable: number; reply: "in" | "out" | null; paid: boolean;
+  /** Everyone else who said Available, in the order they replied. Only filled once I've said Available myself. */
+  others: string[];
 };
+export type LiveReply = Pick<Upcoming, "id" | "available" | "notAvailable" | "others">;
 
 /** Upcoming nets for my team (and any I've been put on), with reply counts and my own reply. */
 export async function upcomingNets(p: MyPlayer): Promise<Upcoming[]> {
@@ -107,7 +110,11 @@ export async function upcomingNets(p: MyPlayer): Promise<Upcoming[]> {
             (select count(*) from session_replies r where r.session_id = s.id and r.reply = 'in')::int as available,
             (select count(*) from session_replies r where r.session_id = s.id and r.reply = 'out')::int as "notAvailable",
             (select r.reply from session_replies r where r.session_id = s.id and r.player_id = $2) as reply,
-            coalesce((select x.paid from session_players x where x.session_id = s.id and x.player_id = $2), false) as paid
+            coalesce((select x.paid from session_players x where x.session_id = s.id and x.player_id = $2), false) as paid,
+            coalesce((select json_agg(o.name order by r.at, o.name) from session_replies r join players o on o.id = r.player_id
+                      where r.session_id = s.id and r.reply = 'in' and r.player_id <> $2
+                        and exists (select 1 from session_replies me where me.session_id = s.id and me.player_id = $2 and me.reply = 'in')),
+                     '[]'::json) as others
      from sessions s join teams t on t.id = s.team_id
      where s.session_date >= $3::date
        and (s.team_id = $1 or exists (select 1 from session_players x where x.session_id = s.id and x.player_id = $2))

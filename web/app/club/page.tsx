@@ -3,6 +3,7 @@ import { remindersIfDue } from "@/lib/reminders";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { replyNets } from "@/app/actions";
+import LiveReplies, { ReplyCount, WhoIsIn } from "@/components/LiveReplies";
 import Shell from "@/components/Shell";
 import { Chevron } from "@/components/Icons";
 import { Empty, Pill, SectionTitle } from "@/components/ui";
@@ -44,17 +45,19 @@ export default async function ClubNetsPage() {
         </Link>
       )}
 
-      <SectionTitle>Next session</SectionTitle>
-      {next ? <SessionCard u={next} highlight /> : <Empty>No nets sessions booked yet. You&apos;ll get a notification when one is.</Empty>}
+      <LiveReplies start={upcoming.map(({ id, available, notAvailable, others }) => ({ id, available, notAvailable, others }))}>
+        <SectionTitle>Next session</SectionTitle>
+        {next ? <SessionCard u={next} me={p.name} highlight /> : <Empty>No nets sessions booked yet. You&apos;ll get a notification when one is.</Empty>}
 
-      {later.length > 0 && (
-        <>
-          <SectionTitle right={String(later.length)}>Later</SectionTitle>
-          {later.map((u) => (
-            <SessionCard key={u.id} u={u} />
-          ))}
-        </>
-      )}
+        {later.length > 0 && (
+          <>
+            <SectionTitle right={String(later.length)}>Later</SectionTitle>
+            {later.map((u) => (
+              <SessionCard key={u.id} u={u} me={p.name} />
+            ))}
+          </>
+        )}
+      </LiveReplies>
 
       <SectionTitle right={season.year}>My nets</SectionTitle>
       <div className="grid grid-cols-2 gap-2.5">
@@ -79,7 +82,7 @@ export default async function ClubNetsPage() {
 }
 
 /** One upcoming session with Available / Not available. The next one is highlighted. */
-function SessionCard({ u, highlight = false }: { u: Upcoming; highlight?: boolean }) {
+function SessionCard({ u, me, highlight = false }: { u: Upcoming; me: string; highlight?: boolean }) {
   return (
     <section
       className={`glass flex flex-col gap-2 p-4 ${highlight ? "ring-2 ring-club" : ""}`}
@@ -100,15 +103,14 @@ function SessionCard({ u, highlight = false }: { u: Upcoming; highlight?: boolea
       <div className="text-[15px] text-club-ink2">
         {u.venue || "Nets"} · {money(u.fee)} · {u.team}
       </div>
-      <div className="text-[14px] text-club-muted">
-        {u.available} available · {u.notAvailable} not
-      </div>
+      <ReplyCount id={u.id} />
       {!u.paid && (
         <div className="mt-1 grid grid-cols-2 gap-2">
           <ReplyButton id={u.id} reply="in" on={u.reply === "in"} label="Available" />
           <ReplyButton id={u.id} reply="out" on={u.reply === "out"} label="Not available" />
         </div>
       )}
+      {u.reply === "in" && <WhoIsIn id={u.id} me={me} />}
     </section>
   );
 }

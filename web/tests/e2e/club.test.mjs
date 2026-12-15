@@ -140,6 +140,48 @@ test("players reply Available / Not available; the nets manager sees it", async 
   assert.notEqual(anon.msg, "You're in. See you there!");
 });
 
+test("who's coming: names show only to players who said Available, and update live", async () => {
+  const sid = await session(day(7), `Live nets ${tag}`);
+  const cara = await member(`Cara Live ${tag}`, "cara", "1");
+  const live = async (b) => {
+    const r = await b.get("/api/club/replies");
+    assert.equal(r.headers.get("cache-control"), "private, no-store");
+    return r.status === 200 ? (await r.json()).find((s) => s.id === sid) : r.status;
+  };
+  const reply = (b, v) => b.form("replyNets", { session: sid, reply: v }, { page: "/club" });
+
+  // Cara is in. Ben hasn't answered: he sees the count, not the names (page or live check).
+  await reply(cara, "in");
+  assert.deepEqual(await live(ben), { id: sid, available: 1, notAvailable: 0, others: [] });
+  assert.ok(!(await ben.html("/club")).body.includes(`Cara Live ${tag}`));
+  assert.deepEqual((await live(cara)).others, [], "nobody else yet");
+
+  // Ben taps Available: each now sees the other, Cara without opening the page again.
+  await reply(ben, "in");
+  assert.match((await ben.html("/club")).body, new RegExp(`Who&#x27;s coming[\\s\\S]*Cara Live ${tag}`));
+  assert.deepEqual(await live(cara), { id: sid, available: 2, notAvailable: 0, others: ["Ben Carter 2"] });
+
+  // Cara drops out: gone from Ben's list, and she no longer sees the names.
+  await reply(cara, "out");
+  assert.deepEqual(await live(ben), { id: sid, available: 1, notAvailable: 1, others: [] });
+  await reply(ben, "in");
+  assert.deepEqual((await live(cara)).others, []);
+
+  // Another team's player and visitors get nothing. The check only ever sends these four fields.
+  assert.equal(await live(loner), undefined);
+  assert.equal(await live(new Browser()), 401);
+  // It runs by itself, so it must not renew anyone's sign-in or unlock.
+  assert.equal((await ben.get("/api/club/replies")).headers.getSetCookie().length, 0);
+
+  // Light: 60 checks from 2 players at once stay quick, and each answer is small.
+  const t0 = Date.now();
+  const rs = await Promise.all(Array.from({ length: 60 }, (_, i) => (i % 2 ? ben : cara).get("/api/club/replies")));
+  const size = (await rs[0].text()).length;
+  console.log(`  60 live checks at once: ${Date.now() - t0} ms, ${size} bytes each`);
+  assert.ok(rs.every((r) => r.status === 200));
+  assert.ok(size < 2000);
+});
+
 test("I've paid marks came + paid by the player; undo; the manager's change wins", async () => {
   const sid = await session(day(-3), `Paid nets ${tag}`);
   const early = await ben.form("iPaid", { session: await session(day(9), `Later nets ${tag}`) }, { page: "/club" });
