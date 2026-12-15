@@ -1,14 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { removePushSubscription, savePushSubscription } from "@/app/actions";
+import { removePushSubscription } from "@/app/actions";
+import { setTurnedOff, supported, turnOnPush } from "@/lib/pushclient";
 
 type State = "loading" | "unsupported" | "iphone-browser" | "blocked" | "off" | "on" | "busy";
-
-const keyBytes = (b64u: string) => {
-  const s = atob(b64u.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64u.length + 3) % 4));
-  return Uint8Array.from(s, (c) => c.charCodeAt(0));
-};
 
 /** "Turn on notifications" for this phone. iPhones only allow it in the home-screen app. */
 export default function PushToggle({ publicKey }: { publicKey: string | null }) {
@@ -19,7 +15,7 @@ export default function PushToggle({ publicKey }: { publicKey: string | null }) 
     (async () => {
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
       const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+      if (!supported())
         return setState(ios && !standalone ? "iphone-browser" : "unsupported");
       if (Notification.permission === "denied") return setState("blocked");
       const reg = await navigator.serviceWorker.ready;
@@ -30,24 +26,13 @@ export default function PushToggle({ publicKey }: { publicKey: string | null }) 
   const turnOn = async () => {
     setErr("");
     setState("busy");
-    try {
-      if ((await Notification.requestPermission()) !== "granted") return setState("blocked");
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey!) });
-      const r = await savePushSubscription(JSON.parse(JSON.stringify(sub)));
-      if (!r.ok) {
-        await sub.unsubscribe();
-        setErr(r.error ?? "Couldn't turn on notifications.");
-        return setState("off");
-      }
-      setState("on");
-    } catch {
-      setErr("Couldn't turn on notifications on this phone.");
-      setState("off");
-    }
+    const r = await turnOnPush(publicKey!);
+    setErr(r.error ?? "");
+    setState(r.state);
   };
   const turnOff = async () => {
     setState("busy");
+    setTurnedOff(true); // remembered, so the app doesn't ask again or turn them back on
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
     if (sub) {
@@ -62,8 +47,8 @@ export default function PushToggle({ publicKey }: { publicKey: string | null }) 
     unsupported: "This browser can't show notifications.",
     "iphone-browser": "On iPhone, add the app to your Home Screen first, then open it from there and turn notifications on.",
     blocked: "Notifications are blocked for this app. Allow them in your phone's settings, then come back.",
-    off: "Get a notification when a nets session is booked.",
-    on: "On for this phone. You'll hear when a nets session is booked.",
+    off: "Off for this phone. Turn on to hear about nets sessions, match selection and match fees.",
+    on: "On for this phone: nets sessions, match selection and match fees.",
     busy: "One moment…",
   };
   return (

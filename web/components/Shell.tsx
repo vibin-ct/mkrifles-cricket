@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Ball, Calendar, Lock, Users } from "./Icons";
 import { getSettings } from "@/lib/auth";
 import { accountsOn, getMember, memberCan } from "@/lib/members";
+import { vapid } from "@/lib/push";
+import PushPrompt from "./PushPrompt";
 import Segmented from "./Segmented";
 
 type Section = "nets" | "team" | "admin" | "me" | "club" | "fixtures";
@@ -60,8 +62,16 @@ export default function Shell({
       <main className="flex flex-col gap-4">{children}</main>
 
       <TabBar section={section} />
+      {section !== "me" && <AskPush />}
     </div>
   );
+}
+
+/** Approved members are asked to allow notifications when they open the app (Me has its own switch). */
+async function AskPush() {
+  const m = await getMember();
+  const key = vapid()?.publicKey;
+  return m?.status === "approved" && key ? <PushPrompt publicKey={key} member={m.id} /> : null;
 }
 
 /** Bottom tab bar. Also shown on the password screens, so there is always a way back. */

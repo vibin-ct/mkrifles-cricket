@@ -343,6 +343,9 @@ test("notifications: only signed-in members, only real push services; new sessio
     assert.equal((await b.call("savePushSubscription", [sub(bad)], { page: "/me" })).value?.ok, false, bad);
   assert.equal((await b.call("savePushSubscription", [good], { page: "/me" })).value?.ok, true);
   assert.match((await b.html("/me")).body, /Notifications/);
+  // On by default: every page but Me carries the prompt (with the server's public key) for approved members only.
+  assert.ok((await b.html("/club")).body.includes("BO9AfJ_kC_M9t5Flscwf8_ln-ShJ7qzetiABwm9-RlwVljOAcN72m9TTi9ZYcTxhVXBLNDsmA56hXVK4KZuoQ7w"), "approved members are asked to allow notifications");
+  assert.ok(!(await new Browser().html("/team")).body.includes("BO9AfJ_kC_M9t5Flscwf8_ln-ShJ7qzetiABwm9-RlwVljOAcN72m9TTi9ZYcTxhVXBLNDsmA56hXVK4KZuoQ7w"), "visitors aren't");
   assert.equal((await b.call("removePushSubscription", [good.endpoint], { page: "/me" })).value?.ok, true);
   assert.equal((await new Browser().call("savePushSubscription", [good], { page: "/me" })).value?.ok, false, "signed-out visitors can't");
 
