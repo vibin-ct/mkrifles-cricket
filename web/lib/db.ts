@@ -2,6 +2,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
+import { schemaProblem } from "./schemaguard";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Row = Record<string, any>;
@@ -96,6 +97,16 @@ async function make(): Promise<DB> {
   const gate = slots(MAX);
   const wrap = (c: any): Q => async (t, p = []) => Array.from(await c.unsafe(t, arrayParams(p) as any[])) as Row[];
   const run = wrap(sql);
+  // Before any change: are these the tables this deployment is meant to use?
+  try {
+    const schema = process.env.DB_SCHEMA?.trim();
+    const actual = schema ? ((await run("select current_schema()::text as n"))[0]?.n as string | null) : null;
+    const wrong = schemaProblem(schema, actual, Boolean(process.env.VERCEL));
+    if (wrong) throw new Error(wrong);
+  } catch (e) {
+    await sql.end({ timeout: 0 }).catch(() => {});
+    throw e;
+  }
   await ensureSchema(run);
   return {
     query: (t, p) => gate(() => run(t, p)),
