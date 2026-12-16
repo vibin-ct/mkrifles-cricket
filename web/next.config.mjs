@@ -8,9 +8,8 @@ const CSP = "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ances
 const nextConfig = {
   // Which build this is. The app compares it with the server's and reloads itself after a new deploy.
   env: { NEXT_PUBLIC_BUILD: process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || "dev" },
-  // Loaded from node_modules instead of being bundled: PGlite (local demo database) ships WebAssembly files,
-  // and exceljs has optional parts the app never uses.
-  serverExternalPackages: ["@electric-sql/pglite", "exceljs"],
+  // PGlite (local demo database) ships WebAssembly files; load it from node_modules instead of bundling it.
+  serverExternalPackages: ["@electric-sql/pglite"],
   poweredByHeader: false,
   experimental: {
     // Going back to a tab opened in the last 30 seconds shows it at once from the phone's memory. Saving

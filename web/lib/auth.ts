@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { q, tx } from "./db";
 import { COOKIE, cookieOpts, fresh, read, sign, type Area, type Sess } from "./session";
-import { accountsOn, getMember, homeFor, memberCan, type Member } from "./members";
+import { accountsOn, getMember, homeFor, memberCan, waiting, type Member } from "./members";
 
 /** Areas a page or action can need. "team" = Pick XI etc.; before accounts it was open to anyone with the app. */
 export type Gate = Area | "team";
@@ -121,7 +121,7 @@ async function unlocked(gate: Gate, cfg: Record<string, string>, m: Member | nul
 export async function requireArea(gate: Gate, next: string) {
   const [cfg, m] = await Promise.all([getSettings(), getMember()]);
   if (accountsOn(cfg)) {
-    if (!m) redirect(`/signin?next=${encodeURIComponent(next)}`);
+    if (!m) redirect((await waiting()) ? "/pending" : `/signin?next=${encodeURIComponent(next)}`);
     if (m.status !== "approved") redirect("/pending");
     if (!memberCan(m, gate)) redirect(`${homeFor(m)}?err=${encodeURIComponent("You don't have access to that page.")}`);
     return;

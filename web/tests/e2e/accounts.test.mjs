@@ -77,12 +77,51 @@ test("request access: checks input, waits for approval, no duplicate emails", as
   const { b: p, r } = await register("ann");
   assert.equal(new URL(r.location, BASE).pathname, "/pending");
   assert.match((await p.html("/pending")).body, /Waiting for approval/);
-  const dup = await register("ann");
-  assert.match(dup.r.err ?? "", /already has an account/);
-  // Email is case-insensitive.
-  const b2 = new Browser();
-  const dup2 = await b2.form("register", { name: "Ann", email: email("ann").toUpperCase(), password: "player-pass-1" }, { page: "/register" });
-  assert.match(dup2.err ?? "", /already has an account/);
+  for (const bad of ["a b@club.test", "a@club", "a@club.t", "a..b@club.test", "a@-club.test", "a@club..test", "@club.test"])
+    assert.match((await new Browser().form("register", { name: "X", email: bad, password: "player-pass-1" }, { page: "/register" })).err ?? "", /valid email/, bad);
+  // Signing up again (email in capitals) never makes a second request.
+  await new Browser().form("register", { name: "Ann", email: email("ann").toUpperCase(), password: "other-pass-1" }, { page: "/register" });
+  const n = (await admin.html("/admin")).body.split(email("ann")).length;
+  await register("ann");
+  assert.equal((await admin.html("/admin")).body.split(email("ann")).length, n);
+});
+
+test("sign-up and sign-in never reveal whether an email has an account", async () => {
+  const tidy = (h) => h.replace(/nonce="[^"]*"|nonce\\":\\"[^"]*"/g, "").replace(/<script[\s\S]*?<\/script>/g, "");
+  const probe = async (who) => {
+    const b = new Browser();
+    const r = await b.form("register", { name: "Nosy", email: who, password: "guess-pass-99" }, { page: "/register" });
+    const cookies = [...b.jar].map(([k, v]) => `${k}:${v.length}`).sort().join();
+    const home = await goesTo(b, "/");
+    const page = tidy((await b.html("/pending")).body);
+    const me = await goesTo(b, "/me");
+    const signin = (await new Browser().form("signIn", { email: who, password: "guess-pass-99" }, { page: "/signin" })).err;
+    return { at: r.location, err: r.err, cookies, home, page, me, signin };
+  };
+  const member = await probe(ADMIN.email);
+  const stranger = await probe(email("stranger"));
+  assert.deepEqual(member, stranger, "a member's email and a brand-new one look identical");
+  assert.equal(member.home, "/pending");
+  assert.match(member.page, /Request sent/);
+  // The real owner, with the right password, is simply signed in.
+  const owner = new Browser();
+  await owner.form("register", { name: "Me again", email: ADMIN.email, password: ADMIN.password }, { page: "/register" });
+  assert.equal(await goesTo(owner, "/"), "/club");
+  // A changed ticket is worth nothing.
+  const b = new Browser();
+  b.jar.set("mkr_wait", "A".repeat(48));
+  assert.equal(await goesTo(b, "/pending"), "/signin");
+});
+
+test("after approval the phone that signed up is let straight in, and signing out ends that", async () => {
+  const { b } = await register("zoe");
+  assert.equal(await goesTo(b, "/me"), "/me");
+  assert.doesNotMatch((await b.html("/me")).body, /zoe/, "nothing of the account shows before approval");
+  await admin.form("decideMember", { id: await memberId("zoe"), decision: "approve" }, { page: "/admin" });
+  assert.equal(await goesTo(b, "/"), "/club");
+  assert.match((await b.html("/me")).body, /Player zoe/);
+  await b.form("signOut", {}, { page: "/me" });
+  assert.equal(await goesTo(b, "/pending"), "/signin");
 });
 
 test("a waiting member can't do anything a member can, even by calling actions directly", async () => {
@@ -101,12 +140,12 @@ test("sign-in: one message for a wrong password or unknown email; limit after 5 
   const fresh = new Browser();
   const unknown = await fresh.form("signIn", { email: email("nobody"), password: "whatever-1" }, { page: "/signin" });
   const wrong = await fresh.form("signIn", { email: email("sam"), password: "whatever-1" }, { page: "/signin" });
-  assert.equal(unknown.err, "Wrong email or password.");
+  assert.match(unknown.err, /^Wrong email or password/);
   assert.equal(wrong.err, unknown.err);
   for (let i = 0; i < 4; i++) await new Browser().form("signIn", { email: email("sam"), password: `bad-${i}-xxxx` }, { page: "/signin" });
   const locked = await new Browser().form("signIn", { email: email("sam"), password: "sam-pass-123" }, { page: "/signin" });
   assert.match(locked.err ?? "", /Too many|try again/i, "account limited even from a new address");
-  assert.ok(b.jar.get("mkr_member"), "the already signed-in browser is unaffected");
+  assert.match((await b.html("/pending")).body, /Request sent/, "their own phone is unaffected");
 });
 
 test("guessing a password in parallel gets no more than 5 tries", async () => {
@@ -114,12 +153,13 @@ test("guessing a password in parallel gets no more than 5 tries", async () => {
   const r = await Promise.all(
     Array.from({ length: 30 }, (_, i) => new Browser(`10.77.0.${i}`).form("signIn", { email: email("para"), password: `guess-${i}-xxxx` }, { page: "/signin" })),
   );
-  assert.equal(r.filter((x) => x.err === "Wrong email or password.").length, 5, "checked");
+  assert.equal(r.filter((x) => /^Wrong email/.test(x.err ?? "")).length, 5, "checked");
   assert.equal(r.filter((x) => /Too many/.test(x.err ?? "")).length, 25, "refused");
 });
 
 test("an unlocked phone can't be used to guess the password on Me", async () => {
   const { b } = await register("mel", "mel-pass-1234");
+  await admin.form("decideMember", { id: await memberId("mel"), decision: "approve" }, { page: "/admin" });
   for (let i = 0; i < 5; i++) {
     const r = i % 2
       ? await b.form("deleteMyAccount", { password: `guess-${i}-xxx` }, { page: "/me" })
@@ -201,15 +241,14 @@ test("reset link: works once, signs out other devices, old password stops workin
   assert.equal(await goesTo(phone, "/me"), "/me");
   assert.doesNotMatch((await phone.html("/me")).body, /Player rita/);
   // Old password no longer works, new one does.
-  assert.equal((await new Browser().form("signIn", { email: email("rita"), password: "rita-old-pass" }, { page: "/signin" })).err, "Wrong email or password.");
+  assert.equal((await new Browser().form("signIn", { email: email("rita"), password: "rita-old-pass" }, { page: "/signin" })).err?.slice(0, 23), "Wrong email or password");
   assert.equal((await new Browser().form("signIn", { email: email("rita"), password: "rita-new-pass" }, { page: "/signin" })).err, null);
   // Made-up tokens are refused.
   assert.match((await new Browser().html("/reset/" + "A".repeat(43))).body, /doesn(&#x27;|')t work/);
 });
 
 test("a forged or edited sign-in cookie counts as signed out", async () => {
-  const { b } = await register("forge");
-  const real = b.jar.get("mkr_member");
+  const real = admin.jar.get("mkr_member");
   const [body, sig] = real.split(".");
   const edited = Buffer.from(JSON.stringify({ m: 1, v: 1 })).toString("base64url");
   for (const v of [`${edited}.${sig}`, `${body}.AAAA`, "garbage", ""]) {
@@ -224,7 +263,7 @@ test("delete my account needs my password", async () => {
   await admin.form("decideMember", { id: await memberId("dora"), decision: "approve" }, { page: "/admin" });
   assert.match((await b.form("deleteMyAccount", { password: "wrong-pass-1" }, { page: "/me" })).err ?? "", /Wrong password/);
   assert.match((await b.form("deleteMyAccount", { password: "dora-pass-123" }, { page: "/me" })).msg ?? "", /deleted/);
-  assert.equal((await new Browser().form("signIn", { email: email("dora"), password: "dora-pass-123" }, { page: "/signin" })).err, "Wrong email or password.");
+  assert.equal((await new Browser().form("signIn", { email: email("dora"), password: "dora-pass-123" }, { page: "/signin" })).err?.slice(0, 23), "Wrong email or password");
 });
 
 test("accounts-only mode: shared passwords stop working, everyone signs in as themselves", async () => {
@@ -238,6 +277,9 @@ test("accounts-only mode: shared passwords stop working, everyone signs in as th
   assert.equal(await goesTo(visitor, "/nets"), "/signin");
   assert.equal(await goesTo(visitor, "/team"), "/signin");
   assert.equal(await goesTo(visitor, "/"), "/signin");
+  // Someone waiting for approval always lands on "Request sent", wherever they go.
+  const { b: wanda } = await register("wanda");
+  for (const url of ["/", "/club", "/me", "/nets", "/admin"]) assert.equal(await goesTo(wanda, url), "/pending", url);
   const u = await visitor.unlock("nets");
   assert.equal(new URL(u.location, BASE).pathname, "/signin", "shared Nets password refused");
   assert.equal(await goesTo(visitor, "/nets"), "/signin");

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { q } from "./db";
+import { clearTicket, readTicket } from "./ticket";
 import { MEMBER_COOKIE, memberCookieOpts, readData, signData, type MemberToken } from "./session";
 
 /*
@@ -39,7 +40,6 @@ export const CONFIRM_MS = 15 * 60 * 1000;
 export const RESET_HOURS = 24;
 
 export const normEmail = (v: unknown) => String(v ?? "").trim().toLowerCase();
-export const isEmail = (v: string) => v.length <= 254 && /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i.test(v);
 
 /** Key for the wrong-password limit (the value itself is only stored as a hash). */
 export const limitKey = (kind: string, value: string) => `${kind}:${crypto.createHash("sha256").update(value).digest("hex").slice(0, 32)}`;
@@ -60,11 +60,13 @@ export async function memberToken(): Promise<MemberToken | null> {
 
 /** The signed-in member (any status), read once per page view. Null when signed out or the cookie is stale. */
 export const getMember = cache(async (): Promise<Member | null> => {
-  const t = await memberToken();
-  if (!t) return null;
+  const signedIn = await memberToken();
+  const t = signedIn ?? (await readTicket());
+  if (!t?.m) return null;
   const r = await q(`select ${COLS} from members m left join players p on p.id = m.player_id left join teams t on t.id = p.team_id where m.id = $1`, [t.m]);
   const m = r[0];
   if (!m || m.session_version !== t.v) return null;
+  if (!signedIn && m.status !== "approved") return null; // a sign-up ticket opens nothing until an admin approves
   // "Last seen", written at most once an hour so page views don't each cost a write.
   if (!m.last_seen_at || Date.now() - Date.parse(m.last_seen_at) > 3_600_000)
     await q("update members set last_seen_at = now() where id = $1", [m.id]).catch(() => {});
@@ -72,6 +74,16 @@ export const getMember = cache(async (): Promise<Member | null> => {
 });
 
 export const approved = (m: Member | null): m is Member => m?.status === "approved";
+
+/** Someone who has signed up on this phone and isn't in yet: "waiting", "rejected", or null when there's no ticket. */
+export async function waiting(): Promise<"waiting" | "rejected" | null> {
+  const t = await readTicket();
+  if (!t) return null;
+  const m = (await q("select status, session_version from members where id = $1", [t.m]))[0];
+  if (!t.m) return "waiting"; // the email already had an account: look exactly like everyone else
+  if (!m || m.session_version !== t.v) return null;
+  return m.status === "rejected" ? "rejected" : "waiting";
+}
 
 /** What a member may open. Everyone approved has their own area; the rest depends on their switches. */
 export function memberCan(m: Member | null, area: "app" | "team" | "nets" | "admin"): boolean {
@@ -94,10 +106,12 @@ export async function setMemberCookie(id: number, version: number, confirmed: bo
   if (confirmed) tok.x = Date.now();
   else if (keepConfirm) tok.x = keepConfirm;
   (await cookies()).set(MEMBER_COOKIE, await signData(tok), memberCookieOpts);
+  await clearTicket();
 }
 
 export async function clearMemberCookie() {
   (await cookies()).set(MEMBER_COOKIE, "", { ...memberCookieOpts, maxAge: 0 });
+  await clearTicket();
 }
 
 /** Has this member typed their password in the last 15 minutes? */

@@ -9,7 +9,7 @@ export const MAX_AGE_S = 30 * 24 * 60 * 60; // the whole-app sign-in lasts 30 da
 
 const enc = new TextEncoder();
 
-function secret(): string {
+export function secret(): string {
   const s = process.env.SESSION_SECRET;
   if (s && s.length >= 16) return s;
   if (process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET must be set (16+ characters)");

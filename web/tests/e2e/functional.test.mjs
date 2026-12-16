@@ -1,11 +1,19 @@
 // Functional tests: the club's real workflows, end to end, through the running app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import ExcelJS from "exceljs";
+import zlib from "node:zlib";
 import { BASE, Browser, isLocked, staff } from "./client.mjs";
 
 const T1 = 1; // "1st XI" from the demo seed
 const TOUR = 1; // "Beds League"
+
+/** The cells of sheet n in an .xlsx file, row by row, read from the zip itself. */
+function sheetRows(b, n) {
+  const at = b.indexOf(`xl/worksheets/sheet${n}.xml`);
+  const size = b.readUInt32LE(at - 12);
+  const xml = zlib.inflateRawSync(b.subarray(at + `xl/worksheets/sheet${n}.xml`.length, at + `xl/worksheets/sheet${n}.xml`.length + size)).toString();
+  return [...xml.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map((r) => [...r[1].matchAll(/<c [^>]*>.*?(?:<v>|<t [^>]*>)(.*?)<\/(?:v|t)>/gs)].map((c) => c[1]));
+}
 
 test("open pages load for everyone (Team needs no password)", async () => {
   const b = new Browser();
@@ -75,13 +83,13 @@ test("a nets session: create, mark attendance and payment, export, delete", asyn
   const xlsx = await b.get(`/api/export/${sid}`);
   assert.equal(xlsx.status, 200);
   assert.match(xlsx.headers.get("content-disposition"), /Nets_2026-11-20_Test-nets\.xlsx/);
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(Buffer.from(await xlsx.arrayBuffer()));
-  const info = Object.fromEntries(wb.getWorksheet("Session").getSheetValues().slice(2).map((r) => [r[1], r[2]]));
-  assert.equal(info["Attended"], 2);
-  assert.equal(info["Expected (£)"], 12);
-  assert.equal(info["Collected (£)"], 8);
-  assert.equal(info["Outstanding (£)"], 4);
+  const file = Buffer.from(await xlsx.arrayBuffer());
+  const info = Object.fromEntries(sheetRows(file, 1));
+  assert.equal(info["Attended"], "2");
+  assert.equal(info["Expected (£)"], "12");
+  assert.equal(info["Collected (£)"], "8");
+  assert.equal(info["Outstanding (£)"], "4");
+  assert.deepEqual(sheetRows(file, 2)[0], ["Player", "Attended", "Paid", "Amount paid (£)", "Paid on", "Outstanding (£)", "Status"]);
 
   // Someone who wasn't picked turned up.
   const add = await b.call("addSessionPlayers", [sid, [players[0] || 4, 5]], { page: "/nets/attendance" });

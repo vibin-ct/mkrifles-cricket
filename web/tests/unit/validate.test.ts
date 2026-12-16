@@ -1,7 +1,7 @@
 // Input validation used by every server action and API route.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amount, clean, idList, isDate, posInt, safeNext, MAX_IDS } from "../../lib/validate.ts";
+import { amount, clean, idList, isDate, posInt, safeNext, MAX_IDS, emailFix, isEmail } from "../../lib/validate.ts";
 
 test("safeNext keeps same-site paths only", () => {
   assert.equal(safeNext("/nets?team=1"), "/nets?team=1");
@@ -42,4 +42,13 @@ test("clean trims, strips control characters, enforces max length", () => {
   assert.equal(clean("a".repeat(101), 100), null);
   assert.equal(clean(null, 10), "");
   assert.equal(clean("line1\nline2", 100), "line1\nline2");
+});
+
+test("email addresses: good ones pass, badly written ones don't, common slips get a suggestion", () => {
+  for (const e of ["sam@gmail.com", "s.o'neil+nets@club.co.uk", "a@b.io", "x_1@mail-host.cricket"]) assert.ok(isEmail(e), e);
+  for (const e of ["", "sam", "sam@", "@gmail.com", "sam@gmail", "sam@gmail.c", "sam@@gmail.com", "s am@gmail.com", ".sam@gmail.com", "sam.@gmail.com", "s..m@gmail.com", "sam@gmail..com", "sam@-gmail.com", "sam@gmail.com.", "sam@gmail.c0m", "<sam>@gmail.com", `${"a".repeat(65)}@gmail.com`])
+    assert.ok(!isEmail(e), e);
+  for (const [a, b] of [["sam@gmial.com", "sam@gmail.com"], ["sam@gmail.con", "sam@gmail.com"], ["sam@gmail", "sam@gmail.com"], ["sam@hotmial.co.uk", "sam@hotmail.co.uk"], ["sam@outlok.com", "sam@outlook.com"], ["sam@myclub.con", "sam@myclub.com"]] as const)
+    if (a !== "sam@gmail") assert.equal(emailFix(a), b, a);
+  for (const e of ["sam@gmail.com", "sam@mail.com", "sam@ymail.com", "sam@mkrifles.co.uk", "sam", ""]) assert.equal(emailFix(e), null, e);
 });

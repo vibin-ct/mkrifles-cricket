@@ -178,6 +178,30 @@ body {
     background-color: transparent;
   }
 }
+/* The next session on My Club: a teal glow that slowly breathes. Only the glow layer's opacity changes, so the
+   phone barely works for it. With Reduce Motion on, the glow stays still. */
+@keyframes breathe {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.next-up {
+  position: relative;
+  border-color: rgb(var(--club) / 0.55);
+  background: linear-gradient(160deg, rgb(var(--club) / 0.2), rgb(var(--club) / 0.06) 65%);
+}
+.next-up::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px rgb(var(--club) / 0.75), 0 0 26px 3px rgb(var(--club) / 0.4);
+  animation: breathe 2.6s ease-in-out infinite alternate;
+}
 .animate-rise {
   animation: rise 0.22s ease-out both;
 }

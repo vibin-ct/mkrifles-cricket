@@ -45,6 +45,9 @@ export async function middleware(req: NextRequest) {
     if (s.admin) s.admin = now;
     res.cookies.set(COOKIE, await sign(s), cookieOpts);
   }
+  // A phone let in by its sign-up ticket (lib/ticket.ts) stays in the same way.
+  const ticket = req.cookies.get("mkr_wait")?.value;
+  if (ticket) res.cookies.set("mkr_wait", ticket, memberCookieOpts);
   // Only a genuine cookie is renewed; the server still checks it against the database on every page.
   if (member && typeof (await readData(member)).m === "number") res.cookies.set(MEMBER_COOKIE, member, memberCookieOpts);
   return res;

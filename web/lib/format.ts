@@ -13,6 +13,12 @@ export const dd = (s: string) => s.slice(8, 10);
 export const dayLabel = (s: string) => `${DAYS[D(s).getUTCDay()]}, ${dd(s)} ${mon(s)} ${s.slice(0, 4)}`;
 export const shortDate = (s: string | null | undefined) => (s ? `${Number(dd(s))} ${mon(s)}` : "—");
 
+/** "Today", "Tomorrow", "In 3 days" (up to a week ahead, else "In 2 weeks"). */
+export function untilLabel(s: string, now: string): string {
+  const n = Math.round((D(s).getTime() - D(now).getTime()) / 864e5);
+  return n <= 0 ? "Today" : n === 1 ? "Tomorrow" : n < 14 ? `In ${n} days` : `In ${Math.floor(n / 7)} weeks`;
+}
+
 export const addDays = (s: string, n: number) => {
   const d = D(s);
   d.setUTCDate(d.getUTCDate() + n);

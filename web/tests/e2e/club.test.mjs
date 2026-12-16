@@ -45,7 +45,7 @@ test("a new member gets their own new player, never someone else's history", asy
   assert.match(h, /Next session/);
   assert.match(h, /My nets/);
   assert.ok(!/Went · paid|Went · see Payments/.test(h), "the demo Ben Carter's history is not theirs");
-  assert.match(h.replace(/<!-- -->/g, ""), />0<\/div><div[^>]*>Sessions attended/);
+  assert.match(h.replace(/<!-- -->/g, ""), />0<\/div><div[^>]*>Attended/);
   assert.match((await ben.html("/me")).body, /1st XI/);
 });
 
@@ -275,7 +275,8 @@ test("signed-out visitors and waiting members can't open My Club", async () => {
   await w.form("register", { name: "Wait Ing", email: `wait.${tag}@club.test`, password: "club-pass-123" }, { page: "/register" });
   made.push(await idOf(`wait.${tag}@club.test`));
   const page = await w.html("/club");
-  assert.equal(new URL(page.location ?? "/x", BASE).pathname === "/pending" || /pending/.test(page.body), true);
+  assert.ok(!/Hi |My nets|Wait Ing/.test(page.body), "nothing of the club or the account");
+  assert.match((await w.html("/pending")).body, /Waiting for approval/);
 });
 
 // ---- Match fees ----

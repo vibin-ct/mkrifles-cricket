@@ -1,8 +1,8 @@
 import "server-only";
-import ExcelJS from "exceljs";
 import { q } from "./db";
 import { getSession } from "./data";
 import { calc, type RawRow } from "./rules";
+import { xlsx } from "./xlsx";
 
 export const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 export const DRIVE_KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "DRIVE_FOLDER_ID"] as const;
@@ -22,38 +22,39 @@ export async function sessionXlsx(sid: number): Promise<{ name: string; data: Bu
   const rows = raw.map((r) => calc(r));
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + f(r), 0);
 
-  const wb = new ExcelJS.Workbook();
-  const info = wb.addWorksheet("Session");
-  info.columns = [
-    { header: "Field", key: "f", width: 20 },
-    { header: "Value", key: "v", width: 30 },
-  ];
-  info.addRows([
-    ["Date", s.session_date],
-    ["Venue", s.venue],
-    ["Fee per player (£)", s.fee],
-    ["Notes", s.notes],
-    ["Players", rows.length],
-    ["Attended", rows.filter((r) => r.attended).length],
-    ["Expected (£)", sum((r) => r.expected)],
-    ["Collected (£)", sum((r) => r.amount_paid)],
-    ["Outstanding (£)", sum((r) => r.outstanding)],
+  const data = xlsx([
+    {
+      name: "Session",
+      columns: [{ header: "Field", width: 20 }, { header: "Value", width: 30 }],
+      rows: [
+        ["Date", s.session_date],
+        ["Venue", s.venue],
+        ["Fee per player (£)", s.fee],
+        ["Notes", s.notes],
+        ["Players", rows.length],
+        ["Attended", rows.filter((r) => r.attended).length],
+        ["Expected (£)", sum((r) => r.expected)],
+        ["Collected (£)", sum((r) => r.amount_paid)],
+        ["Outstanding (£)", sum((r) => r.outstanding)],
+      ],
+    },
+    {
+      name: "Players",
+      columns: [
+        { header: "Player", width: 24 },
+        { header: "Attended", width: 10 },
+        { header: "Paid", width: 8 },
+        { header: "Amount paid (£)", width: 16, money: true },
+        { header: "Paid on", width: 12 },
+        { header: "Outstanding (£)", width: 16, money: true },
+        { header: "Status", width: 22 },
+      ],
+      rows: rows.map((r) => [r.player, r.attended, r.paid, r.amount_paid, r.paid_date ?? "", r.outstanding, r.status]),
+    },
   ]);
-  const pl = wb.addWorksheet("Players");
-  pl.columns = [
-    { header: "Player", key: "player", width: 24 },
-    { header: "Attended", key: "attended", width: 10 },
-    { header: "Paid", key: "paid", width: 8 },
-    { header: "Amount paid (£)", key: "amount_paid", width: 16, style: { numFmt: "0.00" } },
-    { header: "Paid on", key: "paid_date", width: 12 },
-    { header: "Outstanding (£)", key: "outstanding", width: 16, style: { numFmt: "0.00" } },
-    { header: "Status", key: "status", width: 22 },
-  ];
-  for (const r of rows) pl.addRow({ ...r, paid_date: r.paid_date ?? "" });
-  for (const ws of [info, pl]) ws.getRow(1).font = { bold: true };
 
   const venue = s.venue.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "session";
-  return { name: `Nets_${s.session_date}_${venue}.xlsx`, data: Buffer.from(await wb.xlsx.writeBuffer()) };
+  return { name: `Nets_${s.session_date}_${venue}.xlsx`, data };
 }
 
 /** Save (or overwrite) the file in the club's Drive folder using an OAuth refresh token. Returns its web link. */

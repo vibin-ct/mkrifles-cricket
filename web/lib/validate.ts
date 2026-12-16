@@ -59,3 +59,35 @@ export function clean(v: unknown, max: number): string | null {
     .trim();
   return t.length > max ? null : t;
 }
+
+/** A properly written email address: name@site.ending, no spaces, stray dots or odd characters. */
+export function isEmail(v: string): boolean {
+  if (v.length > 254) return false;
+  const m = /^([a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64})@([a-z0-9.-]+)$/i.exec(v);
+  if (!m || /^\.|\.\.|\.$/.test(m[1])) return false;
+  const parts = m[2].split(".");
+  return parts.length >= 2 && parts.every((p) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(p)) && /^([a-z]{2,}|xn--[a-z0-9-]+)$/i.test(parts[parts.length - 1]);
+}
+
+const MAIL = ["gmail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "yahoo.com", "yahoo.co.uk", "icloud.com", "live.co.uk", "btinternet.com"];
+const REAL = new Set([...MAIL, "mail.com", "ymail.com", "email.com", "live.com", "me.com", "mac.com", "msn.com", "aol.com", "googlemail.com", "outlook.co.uk", "yahoo.co.in", "yahoo.in", "gmx.com"]);
+/** Letters to add, drop, change or swap to get from a to b. */
+function typos(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i && j ? 0 : i + j)));
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return d[a.length][b.length];
+}
+/** "sam@gmial.con" -> "sam@gmail.com": a likely slip in a common address, to offer (never forced). Else null. */
+export function emailFix(v: string): string | null {
+  const at = v.lastIndexOf("@");
+  const site = v.slice(at + 1).toLowerCase();
+  if (at < 1 || !site || REAL.has(site)) return null;
+  const best = MAIL.map((s) => [typos(site, s), s] as const).sort((a, b) => a[0] - b[0])[0];
+  if (best[0] <= 2) return `${v.slice(0, at)}@${best[1]}`;
+  const ending = site.replace(/\.(con|cmo|vom|ocm|comm|cpm|xom)$/, ".com");
+  return ending !== site ? `${v.slice(0, at)}@${ending}` : null;
+}

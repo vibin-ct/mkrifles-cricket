@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { register } from "@/app/actions";
 import AuthCard from "@/components/AuthCard";
+import EmailField from "@/components/EmailField";
 import { getMember, homeFor } from "@/lib/members";
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
@@ -26,10 +27,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
           <label htmlFor="name" className="label">Full name</label>
           <input id="name" name="name" autoComplete="name" required maxLength={100} defaultValue={sp.name ?? ""} className="field h-[50px]" />
         </div>
-        <div>
-          <label htmlFor="email" className="label">Email</label>
-          <input id="email" name="email" type="email" autoComplete="username" inputMode="email" required maxLength={254} defaultValue={sp.email ?? ""} className="field h-[50px]" />
-        </div>
+        <EmailField start={sp.email ?? ""} />
         <div>
           <label htmlFor="pw" className="label">Password</label>
           <input id="pw" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={200} className="field h-[50px]" />

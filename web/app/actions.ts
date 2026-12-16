@@ -23,18 +23,18 @@ import { clubName, clubTeamId } from "@/lib/club";
 import { ATTENDED } from "@/lib/me";
 import { dayLabel, tidyClub } from "@/lib/format";
 import { notifyAll, notifyPlayers } from "@/lib/push";
+import { setTicket } from "@/lib/ticket";
 import { pushEndpointOk } from "@/lib/webpush";
 import { q, tx } from "@/lib/db";
 import { today } from "@/lib/rules";
 import type { Area } from "@/lib/session";
-import { amount, clean, idList, isDate, MAX, MAX_AMOUNT, MAX_FEE, posInt, safeNext } from "@/lib/validate";
+import { amount, clean, idList, isDate, isEmail, MAX, MAX_AMOUNT, MAX_FEE, posInt, safeNext } from "@/lib/validate";
 import {
   accountsOn,
   audit,
   clearMemberCookie,
   getMember,
   hasAdminMember,
-  isEmail,
   limitKey,
   memberCan,
   newResetLink,
@@ -644,14 +644,14 @@ export async function signIn(f: FormData) {
   if (wait) redirect(withMsg(back, "err", wait));
   const r = email && pw.length <= PW_MAX ? await q("select id, pw_hash, session_version, status from members where email = $1", [email]) : [];
   const m = r[0];
-  const ok = await checkPw(pw, m?.pw_hash ?? (await dummy())) && Boolean(m);
+  // An account still waiting for approval gets the same answer as an unknown one.
+  const ok = (await checkPw(pw, m?.pw_hash ?? (await dummy()))) && m?.status === "approved";
   if (!ok) {
     await recordFail(ipKey);
-    redirect(withMsg(back, "err", "Wrong email or password."));
+    redirect(withMsg(back, "err", "Wrong email or password, or your request is still waiting for approval."));
   }
   await clearFails(acctKey);
   await setMemberCookie(m.id, m.session_version, true);
-  if (m.status !== "approved") redirect("/pending");
   redirect(next !== "/" ? next : "/");
 }
 
@@ -665,7 +665,7 @@ export async function register(f: FormData) {
   const keep = new URLSearchParams({ name: name ?? "", email, phone: phone ?? "" }).toString();
   const back = `/register?${keep}`;
   if (!name) redirect(withMsg(back, "err", name == null ? "Keep your name under 100 characters." : "Enter your full name."));
-  if (!isEmail(email)) redirect(withMsg(back, "err", "Enter a valid email address."));
+  if (!isEmail(email)) redirect(withMsg(back, "err", "Enter a valid email address, like name@gmail.com."));
   if (phone == null || (phone && !/^[+\d][\d ()-]{6,}$/.test(phone))) redirect(withMsg(back, "err", "Enter a valid phone number, or leave it empty."));
   const bad = pwProblem(pw);
   if (bad) redirect(withMsg(back, "err", bad));
@@ -676,14 +676,31 @@ export async function register(f: FormData) {
   // And a ceiling overall, in case someone keeps changing address. A real club never has this many waiting.
   const waiting = await q("select count(*)::int as n from members where status = 'pending'");
   if (waiting[0].n >= PENDING_MAX) redirect(withMsg(back, "err", "Too many requests are waiting. Ask an admin to clear them first."));
-  let row: { id: number; session_version: number } | undefined;
-  try {
-    row = (await q("insert into members (email, name, phone, pw_hash) values ($1, $2, $3, $4) returning id, session_version", [email, name, phone, await hashPw(pw)]))[0] as typeof row;
-  } catch (e) {
-    if (unique(e)) redirect(withMsg(`/signin?email=${encodeURIComponent(email)}`, "err", "This email already has an account. Sign in, or ask an admin for a reset link."));
-    throw e;
+  // Same screen, same kind of cookie and same amount of work whether or not the email has an account, so the form
+  // can't be used to find out who is a member. If it's their own account and password, they're simply signed in.
+  const find = async () => (await q("select id, pw_hash, session_version, status from members where email = $1", [email]))[0];
+  let have = await find();
+  if (!have) {
+    const row = (
+      await q("insert into members (email, name, phone, pw_hash) values ($1, $2, $3, $4) on conflict (email) do nothing returning id, session_version", [email, name, phone, await hashPw(pw)])
+    )[0] as { id: number; session_version: number } | undefined;
+    if (row) {
+      await setTicket(row);
+      redirect("/pending");
+    }
+    have = await find(); // two taps at once: the other one made it
   }
-  await setMemberCookie(row!.id, row!.session_version, true);
+  const acctKey = limitKey("signin-acct", email);
+  const locked = await attempt(acctKey);
+  const mine = (await checkPw(pw, have?.pw_hash)) && !locked;
+  if (mine) {
+    await clearFails(acctKey);
+    if (have.status === "approved") {
+      await setMemberCookie(have.id, have.session_version, true);
+      redirect("/");
+    }
+  }
+  await setTicket(mine ? (have as { id: number; session_version: number }) : undefined);
   redirect("/pending");
 }
 
@@ -769,7 +786,7 @@ export async function setupFirstAdmin(f: FormData) {
   const email = normEmail(f.get("email"));
   const pw = String(f.get("password") ?? "");
   if (!name) redirect(withMsg(back, "err", "Enter your full name."));
-  if (!isEmail(email)) redirect(withMsg(back, "err", "Enter a valid email address."));
+  if (!isEmail(email)) redirect(withMsg(back, "err", "Enter a valid email address, like name@gmail.com."));
   const bad = pwProblem(pw, String(f.get("again") ?? ""));
   if (bad) redirect(withMsg(back, "err", bad));
   await clearFails(ipKey);

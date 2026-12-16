@@ -2,6 +2,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
+import { dbTls } from "./dbtls";
 import { schemaProblem } from "./schemaguard";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -80,13 +81,12 @@ async function make(): Promise<DB> {
     await ensureSchema(wrap(pg)); // same check as on Supabase, so tests cover it
     return { query: wrap(pg), tx: (fn) => pg.transaction((t: any) => fn(wrap(t))) as any };
   }
-  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   // prepare:false works with Supabase's transaction pooler; small pool, quickly released, for serverless.
   // The transaction pooler only holds a database seat while a query runs, so 10 per instance is safe
   // (it takes 200 connections), and 40 people at once don't queue behind four.
   const MAX = 10;
   const sql = postgres(transactionPooler(url), {
-    ssl: local ? false : "require",
+    ssl: dbTls(url),
     prepare: false,
     max: MAX,
     idle_timeout: 10,

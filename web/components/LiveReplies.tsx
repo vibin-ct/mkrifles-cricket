@@ -91,13 +91,13 @@ const useSession = (id: number) => useContext(Live).find((s) => s.id === id);
 export function ReplyCount({ id }: { id: number }) {
   const s = useSession(id);
   return (
-    <div className="text-[14px] tabular-nums text-club-muted">
+    <div className="text-[14px] font-medium tabular-nums text-club-muted">
       {s?.available ?? 0} available · {s?.notAvailable ?? 0} not
     </div>
   );
 }
 
-const SHOWN = 12;
+const SHOWN = 6; // me and five others; the rest with one tap
 const initials = (name: string) => {
   const w = name.split(/\s+/).filter((x) => /^\p{L}/u.test(x));
   return ((w[0]?.[0] ?? "?") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
@@ -110,14 +110,16 @@ export function WhoIsIn({ id, me }: { id: number; me: string }) {
   const names = all ? others : others.slice(0, SHOWN - 1);
   const more = others.length - names.length;
   return (
-    <div className="mt-1 border-t border-club/15 pt-3">
+    <div className="border-t border-club/15 pt-3">
       <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-club-muted">
         <span className="relative flex h-2 w-2" aria-hidden>
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-club opacity-60 motion-reduce:animate-none" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-club" />
         </span>
         Who&apos;s coming
-        <span className="ml-auto tabular-nums">{others.length + 1}</span>
+        <span className="ml-auto">
+          <ReplyCount id={id} />
+        </span>
       </div>
       <ul className="flex flex-wrap gap-1.5">
         <Chip name="You" mark={initials(me)} mine />
