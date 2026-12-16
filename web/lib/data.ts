@@ -91,6 +91,25 @@ export type SessionCard = SessionInfo & {
   upcoming: boolean;
 };
 
+/** Every session of a team with its totals (same rules as calc/summarise), added up by the database. */
+export async function getSessionCards(teamId: number, now = today()): Promise<SessionCard[]> {
+  const rows = (await q(
+    `select s.id, s.team_id, s.session_date::text as session_date, coalesce(s.venue, '') as venue,
+            coalesce(s.fee, 0)::float8 as fee, coalesce(s.notes, '') as notes,
+            count(x.id)::int as players, (count(*) filter (where x.attended))::int as came,
+            (count(*) filter (where x.due > 0))::int as owed, coalesce(sum(x.due), 0)::float8 as due, coalesce(sum(x.amount), 0)::float8 as got
+     from sessions s
+     left join lateral (
+       select sp.id, coalesce(sp.attended, false) as attended, coalesce(sp.amount_paid, 0) as amount,
+              case when coalesce(sp.attended, false) and not coalesce(sp.paid, false)
+                   then greatest(coalesce(s.fee, 0) - coalesce(sp.amount_paid, 0), 0) else 0 end as due
+       from session_players sp where sp.session_id = s.id) x on true
+     where s.team_id = $1 group by s.id order by s.session_date desc, s.id desc`,
+    [teamId],
+  )) as Omit<SessionCard, "completed" | "upcoming">[];
+  return rows.map((c) => ({ ...c, completed: c.session_date <= now && c.came > 0 && c.owed === 0, upcoming: c.session_date > now }));
+}
+
 /** Completed = held, someone attended, and nobody still owes. */
 export function summarise(s: SessionInfo, rows: CalcRow[], now = today()): SessionCard {
   const mine = rows.filter((r) => r.session_id === s.id);

@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   assertArea,
+  attempt,
   attemptKey,
   checkPw,
   clearFails,
@@ -73,7 +74,7 @@ export async function unlock(f: FormData) {
   const wait = await throttle(key);
   if (wait) redirect(withMsg(back, "err", wait));
   const cfg = await getSettings();
-  const ok = pw.length <= MAX.password && (checkPw(pw, cfg[`${area}_pw`]) || (area === "admin" && recoveryOk(pw)));
+  const ok = pw.length <= MAX.password && (await checkPw(pw, cfg[`${area}_pw`]) || (area === "admin" && recoveryOk(pw)));
   if (!ok) {
     await recordFail(key);
     redirect(withMsg(back, "err", "Wrong password."));
@@ -606,12 +607,12 @@ export async function changePassword(f: FormData) {
   if (area === "admin") {
     const cur = String(f.get("current") ?? "");
     const cfg = await getSettings();
-    if (!(checkPw(cur, cfg.admin_pw) || recoveryOk(cur))) redirect(withMsg(ADMIN("access"), "err", "The current admin password is wrong."));
+    if (!(await checkPw(cur, cfg.admin_pw) || recoveryOk(cur))) redirect(withMsg(ADMIN("access"), "err", "The current admin password is wrong."));
   }
   if (pw.length < 6) redirect(withMsg(ADMIN("access"), "err", "Use at least 6 characters."));
   if (pw.length > MAX.password) redirect(withMsg(ADMIN("access"), "err", `Use at most ${MAX.password} characters.`));
   if (pw !== again) redirect(withMsg(ADMIN("access"), "err", "The two new passwords don't match."));
-  const hashed = hashPw(pw);
+  const hashed = await hashPw(pw);
   await setSetting(`${area}_pw`, hashed);
   // Everyone else signed in with the old password is signed out; this admin stays in.
   const sess = await getSess();
@@ -630,7 +631,7 @@ const pwProblem = (pw: string, again?: string) =>
 // Comparing against a dummy hash when the email is unknown takes as long as a real check, so timing
 // can't reveal which emails have accounts.
 let dummyHash: string | undefined;
-const dummy = () => (dummyHash ??= hashPw("not-a-real-password"));
+const dummy = async () => (dummyHash ??= await hashPw("not-a-real-password"));
 
 export async function signIn(f: FormData) {
   const email = normEmail(f.get("email"));
@@ -639,14 +640,13 @@ export async function signIn(f: FormData) {
   const back = `/signin?${new URLSearchParams({ ...(next !== "/" ? { next } : {}), email }).toString()}`;
   const ipKey = limitKey("signin-ip", await visitorIp());
   const acctKey = limitKey("signin-acct", email);
-  const wait = (await throttle(ipKey)) ?? (await throttle(acctKey));
+  const wait = (await throttle(ipKey)) ?? (await attempt(acctKey));
   if (wait) redirect(withMsg(back, "err", wait));
   const r = email && pw.length <= PW_MAX ? await q("select id, pw_hash, session_version, status from members where email = $1", [email]) : [];
   const m = r[0];
-  const ok = checkPw(pw, m?.pw_hash ?? dummy()) && Boolean(m);
+  const ok = await checkPw(pw, m?.pw_hash ?? (await dummy())) && Boolean(m);
   if (!ok) {
     await recordFail(ipKey);
-    await recordFail(acctKey);
     redirect(withMsg(back, "err", "Wrong email or password."));
   }
   await clearFails(acctKey);
@@ -654,6 +654,8 @@ export async function signIn(f: FormData) {
   if (m.status !== "approved") redirect("/pending");
   redirect(next !== "/" ? next : "/");
 }
+
+const PENDING_MAX = 200;
 
 export async function register(f: FormData) {
   const name = txt(f, "name", MAX.name);
@@ -669,12 +671,14 @@ export async function register(f: FormData) {
   if (bad) redirect(withMsg(back, "err", bad));
   // At most a few requests per visitor in a short time, so nobody can flood the approvals list.
   const ipKey = limitKey("register-ip", await visitorIp());
-  const wait = await throttle(ipKey);
+  const wait = await attempt(ipKey);
   if (wait) redirect(withMsg(back, "err", wait));
-  await recordFail(ipKey);
+  // And a ceiling overall, in case someone keeps changing address. A real club never has this many waiting.
+  const waiting = await q("select count(*)::int as n from members where status = 'pending'");
+  if (waiting[0].n >= PENDING_MAX) redirect(withMsg(back, "err", "Too many requests are waiting. Ask an admin to clear them first."));
   let row: { id: number; session_version: number } | undefined;
   try {
-    row = (await q("insert into members (email, name, phone, pw_hash) values ($1, $2, $3, $4) returning id, session_version", [email, name, phone, hashPw(pw)]))[0] as typeof row;
+    row = (await q("insert into members (email, name, phone, pw_hash) values ($1, $2, $3, $4) returning id, session_version", [email, name, phone, await hashPw(pw)]))[0] as typeof row;
   } catch (e) {
     if (unique(e)) redirect(withMsg(`/signin?email=${encodeURIComponent(email)}`, "err", "This email already has an account. Sign in, or ask an admin for a reset link."));
     throw e;
@@ -693,12 +697,17 @@ export async function changeMyPassword(f: FormData) {
   if (!m) redirect("/signin?next=/me");
   const cur = String(f.get("current") ?? "");
   const pw = String(f.get("new") ?? "");
+  // An unlocked phone left lying around must not allow endless guesses at the password.
+  const key = limitKey("confirm-acct", m.email);
+  const wait = await attempt(key);
+  if (wait) redirect(withMsg("/me", "err", wait));
   const r = await q("select pw_hash from members where id = $1", [m.id]);
-  if (!checkPw(cur, r[0]?.pw_hash)) redirect(withMsg("/me", "err", "Your current password is wrong."));
+  if (!(await checkPw(cur, r[0]?.pw_hash))) redirect(withMsg("/me", "err", "Your current password is wrong."));
+  await clearFails(key);
   const bad = pwProblem(pw, String(f.get("again") ?? ""));
   if (bad) redirect(withMsg("/me", "err", bad));
   // A new password signs every other device out; this one stays signed in.
-  const v = await q("update members set pw_hash = $1, session_version = session_version + 1 where id = $2 returning session_version", [hashPw(pw), m.id]);
+  const v = await q("update members set pw_hash = $1, session_version = session_version + 1 where id = $2 returning session_version", [await hashPw(pw), m.id]);
   await setMemberCookie(m.id, v[0].session_version, true);
   await audit(m.id, "password_changed", m.id);
   redirect(withMsg("/me", "msg", "Password changed. Other devices are signed out."));
@@ -713,10 +722,11 @@ export async function resetWithLink(f: FormData) {
   const pw = String(f.get("new") ?? "");
   const bad = pwProblem(pw, String(f.get("again") ?? ""));
   if (bad) redirect(withMsg(back, "err", bad));
+  const hash = await hashPw(pw); // before the transaction, so it isn't held open for it
   const v = await tx(async (t) => {
     const used = await t("update reset_tokens set used_at = now() where token_hash = $1 and used_at is null and expires_at > now() returning member_id", [tokenHash(token)]);
     if (!used.length) return null;
-    return t("update members set pw_hash = $1, session_version = session_version + 1 where id = $2 returning id, session_version, status", [hashPw(pw), target.id]);
+    return t("update members set pw_hash = $1, session_version = session_version + 1 where id = $2 returning id, session_version, status", [hash, target.id]);
   });
   if (!v?.length) redirect(withMsg("/signin", "err", "This reset link has expired or was already used. Ask an admin for a new one."));
   await setMemberCookie(v[0].id, v[0].session_version, true);
@@ -730,11 +740,10 @@ export async function confirmPassword(f: FormData) {
   if (!m) redirect("/signin");
   const next = safeNext(s(f, "next") || "/admin");
   const key = limitKey("confirm-acct", m.email);
-  const wait = await throttle(key);
+  const wait = await attempt(key);
   if (wait) redirect(withMsg(`/confirm?next=${encodeURIComponent(next)}`, "err", wait));
   const r = await q("select pw_hash, session_version from members where id = $1", [m.id]);
-  if (!checkPw(String(f.get("password") ?? ""), r[0]?.pw_hash)) {
-    await recordFail(key);
+  if (!(await checkPw(String(f.get("password") ?? ""), r[0]?.pw_hash))) {
     redirect(withMsg(`/confirm?next=${encodeURIComponent(next)}`, "err", "Wrong password."));
   }
   await clearFails(key);
@@ -752,7 +761,7 @@ export async function setupFirstAdmin(f: FormData) {
   if (wait) redirect(withMsg(back, "err", wait));
   const key = String(f.get("admin_password") ?? "");
   const cfg = await getSettings();
-  if (!(key.length <= MAX.password && (checkPw(key, cfg.admin_pw) || recoveryOk(key)))) {
+  if (!(key.length <= MAX.password && (await checkPw(key, cfg.admin_pw) || recoveryOk(key)))) {
     await recordFail(ipKey);
     redirect(withMsg(back, "err", "The admin password is wrong."));
   }
@@ -770,7 +779,7 @@ export async function setupFirstAdmin(f: FormData) {
      on conflict (email) do update set name = excluded.name, pw_hash = excluded.pw_hash, status = 'approved',
        is_captain = true, is_nets = true, is_admin = true, decided_at = now(), session_version = members.session_version + 1
      returning id, session_version`,
-    [email, name, hashPw(pw)],
+    [email, name, await hashPw(pw)],
   );
   await placePlayer(r[0].id, await clubTeamId(clubName(await getSettings())));
   await audit(r[0].id, "setup_first_admin", r[0].id);
@@ -790,11 +799,10 @@ async function adminActor(needConfirm: boolean, back: string, f?: FormData): Pro
     const pw = String(f?.get("confirm_password") ?? "");
     if (!pw) redirect(`/confirm?next=${encodeURIComponent(back)}`);
     const key = limitKey("confirm-acct", m!.email);
-    const wait = await throttle(key);
+    const wait = await attempt(key);
     if (wait) redirect(withMsg(back, "err", wait));
     const r = await q("select pw_hash, session_version from members where id = $1", [m!.id]);
-    if (!checkPw(pw, r[0]?.pw_hash)) {
-      await recordFail(key);
+    if (!(await checkPw(pw, r[0]?.pw_hash))) {
       redirect(withMsg(back, "err", "Wrong password. Nothing was changed."));
     }
     await clearFails(key);
@@ -963,8 +971,12 @@ export async function updateMe(f: FormData) {
 export async function deleteMyAccount(f: FormData) {
   const m = await getMember();
   if (!m) redirect("/signin");
+  const key = limitKey("confirm-acct", m.email);
+  const wait = await attempt(key);
+  if (wait) redirect(withMsg("/me", "err", wait));
   const r = await q("select pw_hash from members where id = $1", [m.id]);
-  if (!checkPw(String(f.get("password") ?? ""), r[0]?.pw_hash)) redirect(withMsg("/me", "err", "Wrong password. Your account was not deleted."));
+  if (!(await checkPw(String(f.get("password") ?? ""), r[0]?.pw_hash))) redirect(withMsg("/me", "err", "Wrong password. Your account was not deleted."));
+  await clearFails(key);
   if (m.is_admin && m.status === "approved") {
     const others = await q("select 1 from members where is_admin and status = 'approved' and id <> $1 limit 1", [m.id]);
     if (!others.length) redirect(withMsg("/me", "err", "You're the only admin. Make someone else an admin first."));
@@ -1023,8 +1035,7 @@ const clubBack = (f: FormData) => (["/club", "/club/payments"].includes(s(f, "ba
 
 async function meAsPlayer(): Promise<{ id: number; team_id: number } | null> {
   const m = await getMember();
-  if (!m || m.status !== "approved" || !m.player_id) return null;
-  return ((await q("select id, team_id from players where id = $1", [m.player_id]))[0] as { id: number; team_id: number }) ?? null;
+  return m?.status === "approved" && m.player_id && m.team_id ? { id: m.player_id, team_id: m.team_id } : null;
 }
 
 /** A session this player may answer or pay for: their team's, or one they've been put on. */

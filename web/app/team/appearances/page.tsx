@@ -10,8 +10,7 @@ import { teamContext } from "@/lib/teamctx";
 
 export default async function AppearancesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("team", "/team/appearances");
-  const { teams, tours, team, tour, qs } = await teamContext(sp);
+  const [{ teams, tours, team, tour, qs }] = await Promise.all([teamContext(sp), requireArea("team", "/team/appearances")]);
   if (!team || !tour)
     return (
       <Shell section="team" active="/team/appearances">

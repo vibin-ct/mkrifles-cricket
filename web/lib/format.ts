@@ -1,14 +1,17 @@
-export const money = (n: number) =>
-  "£" + (Number(n) || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* Dates and money are formatted by hand. toLocaleDateString builds a whole new formatter on every call, and
+   on a page with many rows that took most of the server's time. Same text as before ("Sat, 05 Sept 2026"). */
+const GBP = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = (n: number) => "£" + GBP.format(Number(n) || 0);
 
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
 const D = (s: string) => new Date(`${s}T12:00:00Z`);
 
-export const dayLabel = (s: string) =>
-  D(s).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
-export const shortDate = (s: string | null | undefined) =>
-  s ? D(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "—";
-export const mon = (s: string) => D(s).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
-export const dd = (s: string) => D(s).toLocaleDateString("en-GB", { day: "2-digit", timeZone: "UTC" });
+/** s is always a YYYY-MM-DD date from the database. */
+export const mon = (s: string) => MONTHS[Number(s.slice(5, 7)) - 1];
+export const dd = (s: string) => s.slice(8, 10);
+export const dayLabel = (s: string) => `${DAYS[D(s).getUTCDay()]}, ${dd(s)} ${mon(s)} ${s.slice(0, 4)}`;
+export const shortDate = (s: string | null | undefined) => (s ? `${Number(dd(s))} ${mon(s)}` : "—");
 
 export const addDays = (s: string, n: number) => {
   const d = D(s);

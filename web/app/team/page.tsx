@@ -13,9 +13,8 @@ import { teamContext } from "@/lib/teamctx";
 
 export default async function MatchDaysPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("team", "/team");
+  const [{ teams, tours, team, tour, qs }] = await Promise.all([teamContext(sp), requireArea("team", "/team")]);
   after(() => remindersIfDue().catch(() => {})); // daily match-fee reminders, after the page is sent
-  const { teams, tours, team, tour, qs } = await teamContext(sp);
   if (!team || !tour)
     return (
       <Shell section="team" active="/team">

@@ -23,6 +23,9 @@ export type Member = {
   is_admin: boolean;
   player_id: number | null;
   player: string | null;
+  team_id: number | null;
+  team: string | null;
+  plays_as: string | null;
   created_at: string;
   last_seen_at: string | null;
 };
@@ -47,7 +50,7 @@ export async function visitorIp(): Promise<string> {
 }
 
 const COLS = `m.id, m.email, m.name, m.phone, m.status, m.is_captain, m.is_nets, m.is_admin, m.player_id,
-  p.name as player, m.created_at::text as created_at, m.last_seen_at::text as last_seen_at, m.session_version`;
+  p.name as player, p.team_id, t.name as team, p.role as plays_as, m.created_at::text as created_at, m.last_seen_at::text as last_seen_at, m.session_version`;
 
 /** The cookie's contents, if it is genuine. */
 export async function memberToken(): Promise<MemberToken | null> {
@@ -59,7 +62,7 @@ export async function memberToken(): Promise<MemberToken | null> {
 export const getMember = cache(async (): Promise<Member | null> => {
   const t = await memberToken();
   if (!t) return null;
-  const r = await q(`select ${COLS} from members m left join players p on p.id = m.player_id where m.id = $1`, [t.m]);
+  const r = await q(`select ${COLS} from members m left join players p on p.id = m.player_id left join teams t on t.id = p.team_id where m.id = $1`, [t.m]);
   const m = r[0];
   if (!m || m.session_version !== t.v) return null;
   // "Last seen", written at most once an hour so page views don't each cost a write.

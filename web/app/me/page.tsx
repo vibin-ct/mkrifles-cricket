@@ -4,7 +4,7 @@ import PushToggle from "@/components/PushToggle";
 import Shell from "@/components/Shell";
 import { Pill } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
-import { myPlayer } from "@/lib/me";
+import { playerOf } from "@/lib/me";
 import { getMember } from "@/lib/members";
 import { vapid } from "@/lib/push";
 
@@ -21,7 +21,7 @@ export default async function MePage() {
         </div>
       </Shell>
     );
-  const p = m.player_id ? await myPlayer(m.player_id) : null;
+  const p = playerOf(m);
   const roles = [m.is_admin && "Admin", m.is_nets && "Nets manager", m.is_captain && "Captain"].filter(Boolean) as string[];
   return (
     <Shell section="me">

@@ -15,8 +15,7 @@ import { teamContext } from "@/lib/teamctx";
 /** Team › Payments: who has paid the match fee. Players' own "I've paid" shows here already ticked. */
 export default async function MatchPaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("team", "/team/payments");
-  const { teams, tours, team, tour, qs } = await teamContext(sp);
+  const [{ teams, tours, team, tour, qs }] = await Promise.all([teamContext(sp), requireArea("team", "/team/payments")]);
   if (!team || !tour)
     return (
       <Shell section="team" active="/team/payments">

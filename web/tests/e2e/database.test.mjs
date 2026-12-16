@@ -34,10 +34,17 @@ test("every foreign key is the first column of an index (fast joins and deletes)
 });
 
 test("indexes created in production at start-up match the schema file", () => {
-  for (const name of ["login_attempts", "ix_session_players_player_id", "ix_match_players_player_id", "ix_matches_team_id"]) {
+  for (const name of ["login_attempts", "ix_session_players_player_id", "ix_match_players_player_id", "ix_matches_team_id", "ix_sessions_session_date", "ix_matches_match_date", "ix_audit_log_target_id"]) {
     assert.ok(schema.includes(name), `${name} missing from schema.sql`);
     assert.ok(dbTs.includes(`name: "${name}"`), `${name} missing from ENSURE in db.ts`);
   }
+});
+
+test("every table is locked with row-level security at start-up", async () => {
+  const locked = new Set([.../export const LOCKED = \[([\s\S]*?)\];/.exec(dbTs)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]));
+  const tables = (await rows("select tablename::text as n from pg_tables where schemaname = 'public'")).map((r) => r.n);
+  assert.ok(tables.length >= 15);
+  for (const t of tables) assert.ok(locked.has(t), `${t} isn't in LOCKED`);
 });
 
 test("hot queries use indexes, not full table scans", async () => {
@@ -49,6 +56,8 @@ test("hot queries use indexes, not full table scans", async () => {
     ["team's sessions by date", "select * from sessions where team_id = $1 order by session_date desc", [ids.team]],
     ["team's players", "select * from players where team_id = $1 order by name", [ids.team]],
     ["tournament fixtures", "select * from matches where tournament_id = $1 and team_id = $2", [ids.tour, ids.team]],
+    ["coming up, all teams", "select * from sessions where session_date >= $1::date", ["2030-01-01"]],
+    ["my account history", "select * from audit_log where target_id = $1", [1]],
     ["picked XI", "select * from match_players where match_id = $1", [3]],
     ["login limit lookup", "select * from login_attempts where key = $1", ["nets:x"]],
   ];

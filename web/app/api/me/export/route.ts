@@ -1,13 +1,13 @@
 import { q } from "@/lib/db";
 import { getMember } from "@/lib/members";
-import { myFixtures, myPlayer, myRows } from "@/lib/me";
+import { myFixtures, myRows, playerOf } from "@/lib/me";
 import { today } from "@/lib/rules";
 
 /** "Download my data" (right of access): everything the club holds about the signed-in member, as a JSON file. */
 export async function GET() {
   const m = await getMember();
   if (!m) return new Response("Please sign in.", { status: 401 });
-  const p = m.player_id ? await myPlayer(m.player_id) : null;
+  const p = playerOf(m);
   const [rows, fx, log] = await Promise.all([
     p ? myRows(p.id) : [],
     p ? myFixtures(p) : { upcoming: [], played: [] },

@@ -41,8 +41,9 @@ test("every page answers quickly with a large club", async () => {
     const r = await measure(b, url);
     console.log(`  ${url.padEnd(44)} p50 ${String(r.p50).padStart(4)} ms  p95 ${String(r.p95).padStart(4)} ms  ${r.kb} KB`);
     assert.ok(r.p95 < budget, `${url} p95 ${r.p95} ms > ${budget} ms`);
-    // 625 KB: the stress-test club (80 players, 400 sessions) plus the Approvals and Members sections on Admin.
-    assert.ok(r.kb < 625, `${url} is ${r.kb} KB`);
+    // 650 KB before compression: the stress-test club (80 players, 400 sessions) plus the Approvals and Members
+    // sections on Admin, and the one-time security code on every script tag.
+    assert.ok(r.kb < 650, `${url} is ${r.kb} KB`);
   }
 });
 

@@ -1,5 +1,5 @@
 import { getMember } from "@/lib/members";
-import { myPlayer, upcomingNets, type LiveReply } from "@/lib/me";
+import { playerOf, upcomingNets, type LiveReply } from "@/lib/me";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const headers = { "Cache-Control": "private, no-store" };
   const m = await getMember();
-  const p = m?.status === "approved" && m.player_id ? await myPlayer(m.player_id) : null;
+  const p = m?.status === "approved" ? playerOf(m) : null;
   if (!p) return Response.json([], { status: 401, headers });
   const out: LiveReply[] = (await upcomingNets(p)).map(({ id, available, notAvailable, others }) => ({ id, available, notAvailable, others }));
   return Response.json(out, { headers });

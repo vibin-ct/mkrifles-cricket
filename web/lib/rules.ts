@@ -28,9 +28,10 @@ export type RawRow = {
 };
 export type CalcRow = RawRow & { expected: number; outstanding: number; status: string };
 
+// Club is UK based: use London's calendar date, not the server's (which is UTC on most hosts).
+const LONDON = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" });
 export function today(): string {
-  // Club is UK based: use London's calendar date, not the server's (which is UTC on most hosts).
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+  return LONDON.format(new Date());
 }
 
 export function calc(r: RawRow, now = today()): CalcRow {

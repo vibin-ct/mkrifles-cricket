@@ -10,7 +10,7 @@ import { Empty, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { dayLabel, money, plural, shortDate } from "@/lib/format";
 import { getMember } from "@/lib/members";
-import { myPlayer, myRows, mySeason, recentNets, toPay, upcomingNets, type Recent, type Upcoming } from "@/lib/me";
+import { myRows, mySeason, playerOf, recentNets, seasonGames, toPay, upcomingNets, type Recent, type Upcoming } from "@/lib/me";
 
 /** My Club › Nets: the next session stands out, later ones below, past ones greyed out (nothing to do). Only my own data. */
 export default async function ClubNetsPage() {
@@ -20,7 +20,7 @@ export default async function ClubNetsPage() {
   if (!m) redirect("/me"); // shared-password visitors: Me explains how to get an account
   if (m.status !== "approved") redirect("/pending");
   const first = m.name.split(/\s+/)[0];
-  const p = m.player_id ? await myPlayer(m.player_id) : null;
+  const p = playerOf(m);
   if (!p)
     return (
       <Shell section="club" eyebrow={`Hi ${first}`}>
@@ -28,8 +28,8 @@ export default async function ClubNetsPage() {
       </Shell>
     );
 
-  const [rows, upcoming, pay, recent] = await Promise.all([myRows(p.id), upcomingNets(p), toPay(p), recentNets(p)]);
-  const season = await mySeason(p, rows);
+  const [rows, upcoming, pay, recent, games] = await Promise.all([myRows(p.id), upcomingNets(p), toPay(p), recentNets(p), seasonGames(p)]);
+  const season = mySeason(rows, games);
   const owed = pay.reduce((t, r) => t + r.owed, 0);
   const [next, ...later] = upcoming;
 

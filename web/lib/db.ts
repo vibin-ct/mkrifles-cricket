@@ -82,7 +82,9 @@ async function make(): Promise<DB> {
   }
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   // prepare:false works with Supabase's transaction pooler; small pool, quickly released, for serverless.
-  const MAX = 4;
+  // The transaction pooler only holds a database seat while a query runs, so 10 per instance is safe
+  // (it takes 200 connections), and 40 people at once don't queue behind four.
+  const MAX = 10;
   const sql = postgres(transactionPooler(url), {
     ssl: local ? false : "require",
     prepare: false,
@@ -90,6 +92,7 @@ async function make(): Promise<DB> {
     idle_timeout: 10,
     max_lifetime: 60 * 5,
     connect_timeout: 10,
+    fetch_types: false, // saves a catalog query on every new connection; arrays are sent as text (arrayParams)
   });
   /* One query per connection at a time. When more queries run at once than there are connections,
      postgres.js stacks ("pipelines") them on one connection, and Supabase's transaction pooler can
@@ -109,8 +112,9 @@ async function make(): Promise<DB> {
   }
   await ensureSchema(run);
   return {
-    query: (t, p) => gate(() => run(t, p)),
-    tx: (fn) => gate(() => sql.begin((t: any) => fn(wrap(t)))) as any,
+    // The time limit starts when the query does, not while it waits its turn: a busy moment is not a broken connection.
+    query: (t, p) => gate(() => limit(run(t, p), READ_MS)),
+    tx: (fn) => gate(() => limit(sql.begin((t: any) => fn(wrap(t))) as Promise<any>, TX_MS)) as any,
     close: () => sql.end({ timeout: 0 }),
   };
 }
@@ -166,6 +170,10 @@ export const ENSURE: { name: string; sql: string }[] = [
           primary key (session_id, player_id))`,
   },
   { name: "ix_session_replies_player_id", sql: "create index if not exists ix_session_replies_player_id on session_replies (player_id)" },
+  // "Coming up" and date-range lists, for every team at once.
+  { name: "ix_sessions_session_date", sql: "create index if not exists ix_sessions_session_date on sessions (session_date)" },
+  { name: "ix_matches_match_date", sql: "create index if not exists ix_matches_match_date on matches (match_date)" },
+  { name: "ix_audit_log_target_id", sql: "create index if not exists ix_audit_log_target_id on audit_log (target_id)" },
   // New columns on an existing table (nullable, so the Streamlit app's inserts still work).
   { name: "session_players.attended_by", sql: "alter table session_players add column if not exists attended_by varchar(10)" },
   { name: "session_players.paid_by", sql: "alter table session_players add column if not exists paid_by varchar(10)" },
@@ -183,8 +191,11 @@ export const ENSURE: { name: string; sql: string }[] = [
   },
 ];
 
-/** Tables created by this app that hold private data (names checked against this fixed list, never user input). */
-const LOCKED = ["login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions", "session_replies", "notification_log"];
+/** Every table (names checked against this fixed list, never user input). */
+export const LOCKED = [
+  "teams", "players", "sessions", "session_players", "tournaments", "matches", "match_players", "settings",
+  "login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions", "session_replies", "notification_log",
+];
 
 async function ensureSchema(run: Q) {
   try {
@@ -198,8 +209,8 @@ async function ensureSchema(run: Q) {
       ).map((r) => r.n as string),
     );
     for (const e of ENSURE) if (!have.has(e.name)) await run(e.sql);
-    // Lock the tables this app creates away from Supabase's public web API, as the Streamlit app does for its
-    // own tables. The app connects as the tables' owner, so its own queries are not affected.
+    // Row-level security with no policies: nobody but the owner can read or change anything, so even if the
+    // schema were ever switched on in Supabase's public web API, it would show nothing. The app connects as the tables' owner, so its own queries are not affected.
     const off = await run(
       `select c.relname::text as n from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = current_schema() and c.relkind = 'r' and not c.relrowsecurity and c.relname = any($1::text[])`,
@@ -240,28 +251,31 @@ function limit<T>(p: Promise<T>, ms: number): Promise<T> {
 const isConnProblem = (e: unknown) => e instanceof DbTimeout || CONN_CODES.has((e as { code?: string })?.code ?? "");
 const isRead = (text: string) => /^\s*(select|with)\b/i.test(text) && !/\b(insert|update|delete)\b/i.test(text);
 
-function reset() {
-  const old = g.__nmdb;
+/** Throw away the pool a query failed on. If another query already replaced it, the new one is left alone. */
+function reset(old: Promise<DB>) {
+  if (g.__nmdb !== old) return;
   g.__nmdb = undefined;
-  old?.then((d) => d.close?.()).catch(() => {});
+  old.then((d) => d.close?.()).catch(() => {});
 }
 
 export async function q(text: string, params: unknown[] = []): Promise<Row[]> {
+  const pool = db();
   try {
-    return await limit((await db()).query(text, params), READ_MS);
+    return await (await pool).query(text, params);
   } catch (e) {
     if (!isConnProblem(e)) throw e;
-    reset();
+    reset(pool);
     if (!isRead(text)) throw e;
-    return limit((await db()).query(text, params), READ_MS);
+    return (await db()).query(text, params);
   }
 }
 
 export async function tx<T>(fn: (q: Q) => Promise<T>): Promise<T> {
+  const pool = db();
   try {
-    return await limit((await db()).tx(fn), TX_MS);
+    return await (await pool).tx(fn);
   } catch (e) {
-    if (isConnProblem(e)) reset();
+    if (isConnProblem(e)) reset(pool);
     throw e;
   }
 }

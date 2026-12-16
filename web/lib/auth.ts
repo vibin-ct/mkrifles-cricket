@@ -5,24 +5,27 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { q, tx } from "./db";
 import { COOKIE, cookieOpts, fresh, read, sign, type Area, type Sess } from "./session";
-import { accountsOn, getMember, homeFor, memberCan } from "./members";
+import { accountsOn, getMember, homeFor, memberCan, type Member } from "./members";
 
 /** Areas a page or action can need. "team" = Pick XI etc.; before accounts it was open to anyone with the app. */
 export type Gate = Area | "team";
 
 /* Passwords: scrypt (N=16384, r=8, p=1, 32 bytes) with a random salt, stored as "scrypt$salt$hash".
-   Same format as the Streamlit app, so both apps accept the same passwords. */
-export function hashPw(pw: string, salt?: Buffer): string {
+   Same format as the Streamlit app, so both apps accept the same passwords.
+   Worked out on a background thread: it is slow on purpose, and must not hold up everyone else's pages. */
+export async function hashPw(pw: string, salt?: Buffer): Promise<string> {
   const s = salt ?? crypto.randomBytes(16);
-  const h = crypto.scryptSync(pw, s, 32, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  const h = await new Promise<Buffer>((ok, no) =>
+    crypto.scrypt(pw, s, 32, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? no(e) : ok(k))),
+  );
   return `scrypt$${s.toString("hex")}$${h.toString("hex")}`;
 }
 
-export function checkPw(pw: string, stored: string | undefined): boolean {
+export async function checkPw(pw: string, stored: string | undefined): Promise<boolean> {
   if (!pw || !stored || pw.length > 200) return false;
   const parts = stored.split("$");
   if (parts.length !== 3 || !/^[0-9a-f]{32}$/.test(parts[1])) return false;
-  const a = Buffer.from(hashPw(pw, Buffer.from(parts[1], "hex")));
+  const a = Buffer.from(await hashPw(pw, Buffer.from(parts[1], "hex")));
   const b = Buffer.from(stored);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
@@ -48,9 +51,9 @@ async function loadSettings(): Promise<Record<string, string>> {
       ["app_lock", app ? "1" : "0"],
       ["nets_lock", nets ? "1" : "0"],
     ];
-    if (app) want.push(["app_pw", hashPw(app)]);
-    if (nets) want.push(["nets_pw", hashPw(nets)]);
-    if (admin) want.push(["admin_pw", hashPw(admin)]);
+    if (app) want.push(["app_pw", await hashPw(app)]);
+    if (nets) want.push(["nets_pw", await hashPw(nets)]);
+    if (admin) want.push(["admin_pw", await hashPw(admin)]);
     await tx(async (t) => {
       for (const [n, v] of want) await t("insert into settings (name, value) values ($1, $2) on conflict do nothing", [n, v]);
     });
@@ -99,8 +102,10 @@ export async function grant(sess: Sess, area: Area, cfg?: Record<string, string>
 }
 
 export async function isUnlocked(gate: Gate): Promise<boolean> {
-  const cfg = await getSettings();
-  const m = await getMember();
+  return unlocked(gate, ...(await Promise.all([getSettings(), getMember()])));
+}
+
+async function unlocked(gate: Gate, cfg: Record<string, string>, m: Member | null): Promise<boolean> {
   // A signed-in, approved member with the right switch always gets in.
   if (memberCan(m, gate)) return true;
   // Accounts-only mode: nothing else counts (shared passwords are off).
@@ -114,8 +119,8 @@ export async function isUnlocked(gate: Gate): Promise<boolean> {
 
 /** For pages: send the visitor to the unlock screen if this area is locked. */
 export async function requireArea(gate: Gate, next: string) {
-  if (accountsOn(await getSettings())) {
-    const m = await getMember();
+  const [cfg, m] = await Promise.all([getSettings(), getMember()]);
+  if (accountsOn(cfg)) {
     if (!m) redirect(`/signin?next=${encodeURIComponent(next)}`);
     if (m.status !== "approved") redirect("/pending");
     if (!memberCan(m, gate)) redirect(`${homeFor(m)}?err=${encodeURIComponent("You don't have access to that page.")}`);
@@ -130,7 +135,8 @@ export async function requireArea(gate: Gate, next: string) {
 
 /** For server actions: refuse the write unless the area is unlocked (hiding a button is not enough). */
 export async function assertArea(gate: Gate) {
-  if (!(await isUnlocked("app")) || !(await isUnlocked(gate))) throw new Error("Locked. Please unlock and try again.");
+  const [cfg, m] = await Promise.all([getSettings(), getMember()]);
+  if (!(await unlocked("app", cfg, m)) || !(await unlocked(gate, cfg, m))) throw new Error("Locked. Please unlock and try again.");
 }
 
 /*
@@ -182,6 +188,31 @@ export async function recordFail(key: string) {
     if (secs) await q("update login_attempts set locked_until = now() + make_interval(secs => $2) where key = $1", [key, secs]);
   } catch {
     memFail(key);
+  }
+}
+
+/**
+ * Count a password attempt before checking it, in one statement. Returns a "wait" message when the key is
+ * locked, else null (go ahead; call clearFails when the password was right). Because the count comes first,
+ * sending many guesses at the same moment gets no more tries than sending them one by one.
+ */
+export async function attempt(key: string): Promise<string | null> {
+  const n = "(case when a.updated_at < now() - interval '1 hour' then 1 else a.fails + 1 end)";
+  try {
+    const r = await q(
+      `insert into login_attempts as a (key, fails, updated_at) values ($1, 1, now())
+       on conflict (key) do update set fails = ${n}, updated_at = now(),
+         locked_until = case when ${n} % 5 = 0 then now() + make_interval(secs => least(60 * power(2, least(${n} / 5 - 1, 4)), 900)) end
+       where a.locked_until is null or a.locked_until <= now()
+       returning 1`,
+      [key],
+    );
+    return r.length ? null : ((await throttle(key)) ?? wait(60));
+  } catch {
+    const f = mem.get(key);
+    if (f && f.until > Date.now()) return wait(Math.ceil((f.until - Date.now()) / 1000));
+    memFail(key);
+    return null;
   }
 }
 

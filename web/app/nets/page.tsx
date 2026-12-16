@@ -6,15 +6,14 @@ import Shell from "@/components/Shell";
 import { Chevron, Lock, Plus } from "@/components/Icons";
 import { DateBlock, Empty, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
-import { allRows, getSessions, getTeams, pickTeam, summarise } from "@/lib/data";
+import { getSessionCards, getTeams, pickTeam } from "@/lib/data";
 import { dd, mon, money, plural } from "@/lib/format";
 import { today } from "@/lib/rules";
 
 export default async function SessionsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("nets", "/nets");
+  const [teams] = await Promise.all([getTeams(), requireArea("nets", "/nets")]);
   after(() => remindersIfDue().catch(() => {})); // daily match-fee reminders, after the page is sent
-  const teams = await getTeams();
   const team = pickTeam(teams, sp.team);
   if (!team)
     return (
@@ -22,15 +21,8 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
         <Empty>No teams yet. An admin can add one in Admin › Teams.</Empty>
       </Shell>
     );
-  const [sessions, rows] = await Promise.all([getSessions(team.id), allRows(team.id)]);
   const now = today();
-  const bySession = new Map<number, typeof rows>();
-  for (const r of rows) {
-    const list = bySession.get(r.session_id);
-    if (list) list.push(r);
-    else bySession.set(r.session_id, [r]);
-  }
-  const cards = sessions.map((s) => summarise(s, bySession.get(s.id) ?? [], now));
+  const cards = await getSessionCards(team.id, now);
   const open = cards.filter((c) => !c.completed);
   const doneList = cards.filter((c) => c.completed);
   const showAll = sp.all === "1";

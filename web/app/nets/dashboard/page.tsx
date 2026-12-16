@@ -28,8 +28,7 @@ const ATT_KEY = [
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("nets", "/nets/dashboard");
-  const teams = await getTeams();
+  const [teams] = await Promise.all([getTeams(), requireArea("nets", "/nets/dashboard")]);
   if (!teams.length)
     return (
       <Shell section="nets" active="/nets/dashboard">

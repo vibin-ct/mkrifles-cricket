@@ -14,8 +14,7 @@ import { teamContext } from "@/lib/teamctx";
 
 export default async function PickXIPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("team", "/team/xi");
-  const { teams, tours, team, tour, qs } = await teamContext(sp);
+  const [{ teams, tours, team, tour, qs }] = await Promise.all([teamContext(sp), requireArea("team", "/team/xi")]);
   if (!team || !tour)
     return (
       <Shell section="team" active="/team/xi">

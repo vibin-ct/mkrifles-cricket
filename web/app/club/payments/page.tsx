@@ -6,7 +6,7 @@ import { Empty, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { dayLabel, money, plural, shortDate } from "@/lib/format";
 import { getMember } from "@/lib/members";
-import { myMatchFees, myPlayer, myRows, toPay } from "@/lib/me";
+import { myMatchFees, myRows, playerOf, toPay } from "@/lib/me";
 import { PAID } from "@/lib/rules";
 
 /** My Club › Payments: what I still owe for nets I went to, and what I've paid. */
@@ -16,7 +16,7 @@ export default async function ClubPaymentsPage() {
   if (!m) redirect("/me");
   if (m.status !== "approved") redirect("/pending");
   const first = m.name.split(/\s+/)[0];
-  const p = m.player_id ? await myPlayer(m.player_id) : null;
+  const p = playerOf(m);
   if (!p)
     return (
       <Shell section="club" eyebrow={`Hi ${first}`}>

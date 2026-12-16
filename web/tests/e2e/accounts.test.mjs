@@ -109,6 +109,27 @@ test("sign-in: one message for a wrong password or unknown email; limit after 5 
   assert.ok(b.jar.get("mkr_member"), "the already signed-in browser is unaffected");
 });
 
+test("guessing a password in parallel gets no more than 5 tries", async () => {
+  await register("para", "para-pass-123");
+  const r = await Promise.all(
+    Array.from({ length: 30 }, (_, i) => new Browser(`10.77.0.${i}`).form("signIn", { email: email("para"), password: `guess-${i}-xxxx` }, { page: "/signin" })),
+  );
+  assert.equal(r.filter((x) => x.err === "Wrong email or password.").length, 5, "checked");
+  assert.equal(r.filter((x) => /Too many/.test(x.err ?? "")).length, 25, "refused");
+});
+
+test("an unlocked phone can't be used to guess the password on Me", async () => {
+  const { b } = await register("mel", "mel-pass-1234");
+  for (let i = 0; i < 5; i++) {
+    const r = i % 2
+      ? await b.form("deleteMyAccount", { password: `guess-${i}-xxx` }, { page: "/me" })
+      : await b.form("changeMyPassword", { current: `guess-${i}-xxx`, new: "new-pass-1234", again: "new-pass-1234" }, { page: "/me" });
+    assert.match(r.err ?? "", /wrong/i);
+  }
+  assert.match((await b.form("changeMyPassword", { current: "mel-pass-1234", new: "new-pass-1234", again: "new-pass-1234" }, { page: "/me" })).err ?? "", /Too many/);
+  assert.match((await b.form("deleteMyAccount", { password: "mel-pass-1234" }, { page: "/me" })).err ?? "", /Too many/);
+});
+
 test("approval with roles: player sees only Me; captain gets Team; nets gets Nets", async () => {
   const { b: player } = await register("pat");
   const { b: cap } = await register("cass");

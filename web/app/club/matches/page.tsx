@@ -6,7 +6,7 @@ import { dd, money, mon, plural, shortDate } from "@/lib/format";
 import { getMember } from "@/lib/members";
 import Link from "next/link";
 import { Chevron } from "@/components/Icons";
-import { myFixtures, myMatchFees, myPlayer, myRows, mySeason, type Fixture } from "@/lib/me";
+import { myFixtures, myMatchFees, myRows, mySeason, playerOf, seasonGames, type Fixture } from "@/lib/me";
 
 /** My Club › Matches: my team's games, whether the captain has picked me, and my match numbers. */
 export default async function ClubMatchesPage() {
@@ -15,15 +15,15 @@ export default async function ClubMatchesPage() {
   if (!m) redirect("/me");
   if (m.status !== "approved") redirect("/pending");
   const first = m.name.split(/\s+/)[0];
-  const p = m.player_id ? await myPlayer(m.player_id) : null;
+  const p = playerOf(m);
   if (!p)
     return (
       <Shell section="club" eyebrow={`Hi ${first}`}>
         <Empty>You&apos;re not in a team yet. A club admin will add you.</Empty>
       </Shell>
     );
-  const [{ upcoming, played }, rows, fees] = await Promise.all([myFixtures(p), myRows(p.id), myMatchFees(p)]);
-  const season = await mySeason(p, rows);
+  const [{ upcoming, played }, rows, fees, games] = await Promise.all([myFixtures(p), myRows(p.id), myMatchFees(p), seasonGames(p)]);
+  const season = mySeason(rows, games);
   const mine = played.filter((f) => f.played);
   const picked = upcoming.filter((f) => f.selected).length;
 

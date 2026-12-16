@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Suspense } from "react";
 import Flash from "@/components/Flash";
 import Splash, { SPLASH_SCRIPT } from "@/components/Splash";
@@ -26,7 +27,8 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined; // see middleware.ts
   return (
     // suppressHydrationWarning: the launch-screen script may add a class to <html> before React loads.
     <html lang="en-GB" suppressHydrationWarning>
@@ -37,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Solid status bar. iOS 26.1+ puts a dark band over "black-translucent" bars, so the page starts
             below the bar, and the bar is coloured (theme-color) to match the top of the page in each mode. */}
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
       </head>
       <body className="min-h-dvh font-sans antialiased">
         <div className="app-bg" aria-hidden="true" />

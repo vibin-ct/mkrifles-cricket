@@ -114,7 +114,7 @@ test("oversized and out-of-range input is refused with a message, not a crash", 
 test("unknown players and teams can't be smuggled into a save", async () => {
   const b = await staff();
   const r = await b.call("saveXI", [1, [1, 2, 999999]], { page: "/team/xi" });
-  assert.deepEqual(r.value, { ok: true }, "unknown id is ignored, not a crash");
+  assert.deepEqual(r.value, { ok: true, notified: 0 }, "unknown id is ignored, not a crash");
   const p = await b.call("addSessionPlayers", [999999, [1]], { page: "/nets/attendance" });
   assert.match(p.value?.error ?? "", /no longer exists/);
 });

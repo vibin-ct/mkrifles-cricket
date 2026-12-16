@@ -11,9 +11,8 @@ import { today } from "@/lib/rules";
 
 export default async function SessionEditPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  await requireArea("nets", "/nets/session");
-  const existing = posInt(sp.id) ? await getSession(posInt(sp.id)!) : undefined;
-  const teams = await getTeams();
+  const editId = posInt(sp.id);
+  const [existing, teams] = await Promise.all([editId ? getSession(editId) : undefined, getTeams(), requireArea("nets", "/nets/session")]);
   const team = existing ? teams.find((t) => t.id === existing.team_id) : pickTeam(teams, sp.team);
   if (!team)
     return (
@@ -21,10 +20,8 @@ export default async function SessionEditPage({ searchParams }: { searchParams: 
         <Empty>No teams yet. An admin can add one in Admin › Teams.</Empty>
       </Shell>
     );
-  const chosen = existing
-    ? (await q("select player_id from session_players where session_id = $1", [existing.id])).map((r) => r.player_id as number)
-    : [];
-  const all = await getPlayers(team.id);
+  const [picked, all] = await Promise.all([existing ? q("select player_id from session_players where session_id = $1", [existing.id]) : [], getPlayers(team.id)]);
+  const chosen = picked.map((r) => r.player_id as number);
   // Active players, plus retired ones already in this session
   const players = all.filter((p) => p.active || chosen.includes(p.id));
 

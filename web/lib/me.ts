@@ -1,6 +1,7 @@
 import "server-only";
 import { q } from "./db";
 import { named } from "./format";
+import type { Member } from "./members";
 import { calc, owes, today, type CalcRow, type RawRow } from "./rules";
 
 /*
@@ -13,13 +14,9 @@ export type NextNets = { id: number; session_date: string; venue: string; fee: n
 export type Fixture = { id: number; match_date: string; opponent: string; venue: string; home_away: string; tournament: string; played: boolean; selected: boolean };
 export type Season = { year: string; sessions: number; attended: number; pct: number | null; games: number; teamGames: number };
 
-export async function myPlayer(playerId: number): Promise<MyPlayer | null> {
-  const r = await q(
-    `select p.id, p.name, p.team_id, t.name as team, coalesce(p.role, '') as role
-     from players p join teams t on t.id = p.team_id where p.id = $1`,
-    [playerId],
-  );
-  return (r[0] as MyPlayer | undefined) ?? null;
+/** The signed-in member's own player (read together with their account, so it costs no extra query). */
+export function playerOf(m: Member): MyPlayer | null {
+  return m.player_id && m.team_id ? { id: m.player_id, name: m.player ?? "", team_id: m.team_id, team: m.team ?? "", role: m.plays_as ?? "" } : null;
 }
 
 /** All my nets rows (attendance and payments), newest first. */
@@ -68,25 +65,30 @@ export async function myFixtures(p: MyPlayer): Promise<{ upcoming: Fixture[]; pl
   return { upcoming: rows.filter((m) => m.match_date >= now), played: rows.filter((m) => m.match_date < now).reverse() };
 }
 
-/** My numbers for this calendar year. */
-export async function mySeason(p: MyPlayer, rows: CalcRow[]): Promise<Season> {
+/** Matches this calendar year: how many I played, out of how many my team had. */
+export async function seasonGames(p: MyPlayer): Promise<Pick<Season, "games" | "teamGames">> {
   const now = today();
-  const year = now.slice(0, 4);
-  const past = rows.filter((r) => r.session_date.startsWith(year) && r.session_date <= now);
-  const attended = past.filter((r) => r.attended).length;
   const g = await q(
     `select count(*) filter (where exists (select 1 from match_players x where x.match_id = m.id and x.player_id = $2))::int as games,
             count(*)::int as "teamGames"
      from matches m where m.team_id = $1 and m.match_date < $3::date and m.match_date >= $4::date`,
-    [p.team_id, p.id, now, `${year}-01-01`],
+    [p.team_id, p.id, now, `${now.slice(0, 4)}-01-01`],
   );
+  return { games: g[0]?.games ?? 0, teamGames: g[0]?.teamGames ?? 0 };
+}
+
+/** My numbers for this calendar year. */
+export function mySeason(rows: CalcRow[], games: Pick<Season, "games" | "teamGames">): Season {
+  const now = today();
+  const year = now.slice(0, 4);
+  const past = rows.filter((r) => r.session_date.startsWith(year) && r.session_date <= now);
+  const attended = past.filter((r) => r.attended).length;
   return {
     year,
     sessions: past.length,
     attended,
     pct: past.length ? Math.round((attended / past.length) * 100) : null,
-    games: g[0]?.games ?? 0,
-    teamGames: g[0]?.teamGames ?? 0,
+    ...games,
   };
 }
 

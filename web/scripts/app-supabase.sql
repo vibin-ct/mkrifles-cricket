@@ -78,6 +78,9 @@ create table if not exists session_replies (session_id int not null references s
   player_id int not null references players(id) on delete cascade, reply varchar(3) not null, at timestamptz not null default now(),
   primary key (session_id, player_id));
 create index if not exists ix_session_replies_player_id on session_replies (player_id);
+create index if not exists ix_sessions_session_date on sessions (session_date);
+create index if not exists ix_matches_match_date on matches (match_date);
+create index if not exists ix_audit_log_target_id on audit_log (target_id);
 -- Who set Came / Paid: 'player' (I've paid, Available) or 'manager'. Empty for rows from before accounts.
 alter table session_players add column if not exists attended_by varchar(10);
 alter table session_players add column if not exists paid_by varchar(10);

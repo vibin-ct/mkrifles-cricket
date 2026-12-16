@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { ACTIONS, BASE, Browser, isLocked, PW, staff } from "./client.mjs";
 
 test("security headers are sent on every page and API", async () => {
-  for (const url of ["/team", "/unlock?area=nets", "/api/version"]) {
+  for (const url of ["/team", "/unlock?area=nets", "/api/version", "/no-such-page"]) {
     const h = (await fetch(BASE + url, { redirect: "manual" })).headers;
     assert.equal(h.get("x-frame-options"), "DENY", url);
     assert.equal(h.get("x-content-type-options"), "nosniff", url);
@@ -14,6 +14,22 @@ test("security headers are sent on every page and API", async () => {
     for (const d of ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) assert.ok(csp.includes(d), `${url}: ${d}`);
     assert.ok(!csp.includes("unsafe-eval"), `${url}: no unsafe-eval in production`);
     assert.equal(h.get("x-powered-by"), null, url);
+  }
+});
+
+test("only the site's own scripts run: every page has a fresh one-time code, and each inline script carries it", async () => {
+  const seen = new Set();
+  for (const url of ["/signin", "/signin", "/register", "/privacy", "/no-such-page"]) {
+    const r = await fetch(BASE + url, { headers: { "x-nonce": "attacker-chosen" } });
+    const csp = r.headers.get("content-security-policy") ?? "";
+    const script = csp.split("; ").find((d) => d.startsWith("script-src ")) ?? "";
+    assert.ok(!script.includes("unsafe-inline"), `${url}: no free-for-all inline scripts`);
+    const nonce = /'nonce-([A-Za-z0-9+/=]{20,})'/.exec(script)?.[1];
+    assert.ok(nonce && !seen.has(nonce), `${url}: new code each time`);
+    seen.add(nonce);
+    const tags = [...(await r.text()).matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]);
+    assert.ok(tags.length > 2, url);
+    for (const t of tags) assert.ok(t.includes(`nonce="${nonce}"`) || /src="\/_next\/static\//.test(t), `${url}: <script${t}>`);
   }
 });
 
