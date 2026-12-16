@@ -14,9 +14,9 @@ const ready = script.replace("'PASTE-PASSWORD-HERE'", "'testonly0123456789teston
 test("a deployment without the right DB_SCHEMA refuses to run", () => {
   assert.match(schemaProblem(undefined, null, true) ?? "", /not set/);
   assert.match(schemaProblem(" ", "public", true) ?? "", /not set/);
-  assert.match(schemaProblem("mkr_pilot", "public", true) ?? "", /Wrong tables/);
-  assert.match(schemaProblem("mkr_pilot", null, true) ?? "", /Wrong tables/);
-  assert.equal(schemaProblem("mkr_pilot", "mkr_pilot", true), null);
+  assert.match(schemaProblem("mkr_app", "public", true) ?? "", /Wrong tables/);
+  assert.match(schemaProblem("mkr_app", null, true) ?? "", /Wrong tables/);
+  assert.equal(schemaProblem("mkr_app", "mkr_app", true), null);
   assert.equal(schemaProblem(undefined, null, false), null, "local copies don't need it");
 });
 
@@ -24,7 +24,7 @@ test("the script refuses to run until a password is chosen", async () => {
   const db = new PGlite();
   await assert.rejects(db.exec(script), /Choose a password/);
   await db.exec("rollback");
-  assert.equal((await db.query("select 1 from pg_roles where rolname = 'mkr_pilot'")).rows.length, 0);
+  assert.equal((await db.query("select 1 from pg_roles where rolname = 'mkr_app'")).rows.length, 0);
   await db.close();
 });
 
@@ -40,16 +40,16 @@ test("the app gets its own tables and can't read or change the old app's", async
   const out = await db.exec(ready);
   assert.deepEqual(out.at(-1)!.rows, [{ app_tables: 15, old_app_tables_reachable: 0 }]);
   assert.deepEqual((await db.query(shape, ["public"])).rows, before, "old app's tables unchanged");
-  assert.deepEqual((await db.query(shape, ["mkr_pilot"])).rows, before, "same tables and columns as the app expects");
+  assert.deepEqual((await db.query(shape, ["mkr_app"])).rows, before, "same tables and columns as the app expects");
   await db.close();
 
   // Sign in as the app, as its Vercel deployment would.
-  db = new PGlite({ dataDir: dir, username: "mkr_pilot" });
+  db = new PGlite({ dataDir: dir, username: "mkr_app" });
   // Postgres applies the login's stored settings when it connects; PGlite doesn't, so check it is stored and apply it here.
-  const stored = (await db.query("select rolconfig::text as c from pg_roles where rolname = 'mkr_pilot'")).rows;
-  assert.deepEqual(stored, [{ c: "{search_path=mkr_pilot}" }]);
-  await db.exec("set search_path = mkr_pilot");
-  assert.deepEqual((await db.query("select current_user::text as u, current_schema()::text as s")).rows, [{ u: "mkr_pilot", s: "mkr_pilot" }]);
+  const stored = (await db.query("select rolconfig::text as c from pg_roles where rolname = 'mkr_app'")).rows;
+  assert.deepEqual(stored, [{ c: "{search_path=mkr_app}" }]);
+  await db.exec("set search_path = mkr_app");
+  assert.deepEqual((await db.query("select current_user::text as u, current_schema()::text as s")).rows, [{ u: "mkr_app", s: "mkr_app" }]);
   assert.equal((await db.query("select * from teams")).rows.length, 0, "starts empty");
   await db.exec("insert into teams (name) values ('App team'); alter table members enable row level security; alter table teams add column extra int;");
   for (const sql of ["select * from public.teams", "insert into public.teams (name) values ('x')", "update public.teams set name = 'x'", "delete from public.teams", "alter table public.teams add column x int", "drop table public.teams", "create table public.x (id int)"])

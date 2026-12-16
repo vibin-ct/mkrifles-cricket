@@ -12,20 +12,20 @@ begin
   if pw !~ '^[A-Za-z0-9]{24,}$' then
     raise exception 'Choose a password first: letters and numbers only, at least 24 characters.';
   end if;
-  if exists (select 1 from pg_roles where rolname = 'mkr_pilot') then
-    execute format('alter role mkr_pilot with login password %L', pw);
+  if exists (select 1 from pg_roles where rolname = 'mkr_app') then
+    execute format('alter role mkr_app with login password %L', pw);
   else
-    execute format('create role mkr_pilot with login password %L', pw);
+    execute format('create role mkr_app with login password %L', pw);
   end if;
 end $$;
 
--- The app's own login. It owns the schema "mkr_pilot", always works in it, and gets no rights on the old app's tables.
-grant mkr_pilot to current_user;
-create schema if not exists mkr_pilot authorization mkr_pilot;
-alter role mkr_pilot set search_path = mkr_pilot;
+-- The app's own login. It owns the schema "mkr_app", always works in it, and gets no rights on the old app's tables.
+grant mkr_app to current_user;
+create schema if not exists mkr_app authorization mkr_app;
+alter role mkr_app set search_path = mkr_app;
 
-set local role mkr_pilot;
-set local search_path = mkr_pilot;
+set local role mkr_app;
+set local search_path = mkr_app;
 
 create table if not exists teams (id serial primary key, name varchar(100) not null unique);
 create table if not exists players (id serial primary key, team_id int not null references teams(id),
@@ -98,7 +98,7 @@ commit;
 
 -- Check. Expected: app_tables = 15, old_app_tables_reachable = 0.
 select
-  (select count(*) from pg_tables where schemaname = 'mkr_pilot') as app_tables,
+  (select count(*) from pg_tables where schemaname = 'mkr_app') as app_tables,
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p')
-      and has_table_privilege('mkr_pilot', c.oid, 'select, insert, update, delete, truncate')) as old_app_tables_reachable;
+      and has_table_privilege('mkr_app', c.oid, 'select, insert, update, delete, truncate')) as old_app_tables_reachable;
