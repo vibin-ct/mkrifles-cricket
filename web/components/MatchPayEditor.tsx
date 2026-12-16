@@ -49,7 +49,7 @@ export default function MatchPayEditor({ mid, fee, rows: initial }: { mid: numbe
         // Status: only when nobody owes anything.
         <div
           role="status"
-          className="flex min-h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-[#14B8A6]/60 bg-[rgba(20,184,166,0.12)] pl-3 text-[#0F766E] dark:border-[#14B8A6]/50 dark:text-[#22C55E]"
+          className="flex min-h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-[#D97706]/60 bg-[rgba(245,158,11,0.10)] pl-3 text-[#B45309] dark:border-[#FBBF24]/50 dark:bg-[rgba(251,191,36,0.10)] dark:text-[#FBBF24]"
         >
           <DoubleCheck />
           <span className="min-w-0 flex-1 leading-tight">

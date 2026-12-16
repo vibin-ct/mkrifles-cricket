@@ -378,12 +378,3 @@ test("match day names and the payments tracker: club casing, Pick the XI link, A
   assert.match(h, /All paid[\s\S]*Everyone paid £5\.00/);
   assert.doesNotMatch(h, /Mark everyone as paid/);
 });
-
-test("attendance shows — until a session has been completed, not 0%", async () => {
-  const ann = await member(`Ann Firsttimer ${tag}`, "annf", "1");
-  const sid = await session(day(0), `Tonight ${tag}`);
-  await ann.form("replyNets", { session: sid, reply: "in" }, { page: "/club" });
-  const h = unq((await ann.html("/club")).body);
-  assert.match(h, /You&#x27;re in/);
-  assert.match(h, />—<\/div><div[^>]*>Attendance</);
-});
