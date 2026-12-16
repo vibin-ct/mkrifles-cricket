@@ -10,7 +10,7 @@ import { calc, owes, today, type CalcRow, type RawRow } from "./rules";
 export type MyPlayer = { id: number; name: string; team_id: number; team: string; role: string };
 export type NextNets = { id: number; session_date: string; venue: string; fee: number; listed: number; onList: boolean } | null;
 export type Fixture = { id: number; match_date: string; opponent: string; venue: string; home_away: string; tournament: string; played: boolean; selected: boolean };
-export type Season = { year: string; sessions: number; attended: number; pct: number | null; games: number; teamGames: number; paid: number };
+export type Season = { year: string; sessions: number; attended: number; pct: number | null; games: number; teamGames: number };
 
 export async function myPlayer(playerId: number): Promise<MyPlayer | null> {
   const r = await q(
@@ -73,9 +73,6 @@ export async function mySeason(p: MyPlayer, rows: CalcRow[]): Promise<Season> {
   const year = now.slice(0, 4);
   const past = rows.filter((r) => r.session_date.startsWith(year) && r.session_date <= now);
   const attended = past.filter((r) => r.attended).length;
-  const paid = rows
-    .filter((r) => r.session_date.startsWith(year))
-    .reduce((t, r) => t + (r.paid ? Math.max(r.expected, r.amount_paid) : r.amount_paid), 0);
   const g = await q(
     `select count(*) filter (where exists (select 1 from match_players x where x.match_id = m.id and x.player_id = $2))::int as games,
             count(*)::int as "teamGames"
@@ -89,7 +86,6 @@ export async function mySeason(p: MyPlayer, rows: CalcRow[]): Promise<Season> {
     pct: past.length ? Math.round((attended / past.length) * 100) : null,
     games: g[0]?.games ?? 0,
     teamGames: g[0]?.teamGames ?? 0,
-    paid: Math.round(paid * 100) / 100,
   };
 }
 

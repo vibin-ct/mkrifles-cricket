@@ -111,6 +111,8 @@ test("players reply Available / Not available; the nets manager sees it", async 
   assert.match(h, new RegExp(`Reply nets ${tag}`));
   assert.match(h, /0 available · 0 not/);
   assert.match(h, /Past sessions/);
+  assert.match(h, /Owed now/);
+  assert.doesNotMatch(h, /Paid this year/, "no running total of what a player has paid");
   const past = h.slice(h.indexOf("Past sessions"));
   assert.ok(!/<button/.test(past.slice(0, past.indexOf("</main>"))), "past sessions have no buttons");
 

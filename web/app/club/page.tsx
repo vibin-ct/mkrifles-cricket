@@ -63,8 +63,11 @@ export default async function ClubNetsPage() {
       <div className="grid grid-cols-2 gap-2.5">
         <Stat label="Sessions attended" value={String(season.attended)} />
         <Stat label="Attendance" value={season.pct == null ? "—" : `${season.pct}%`} />
-        <Stat label="Paid this year" value={money(season.paid)} />
-        <Stat label="Owed now" value={money(owed)} />
+        {/* No running total of what's been paid: late in the season it would only put players off. */}
+        <div className="glass col-span-2 flex items-center justify-between px-3.5 py-3">
+          <span className="text-[15px] font-semibold text-club-muted">Owed now</span>
+          <span className="text-[22px] font-bold tabular-nums">{money(owed)}</span>
+        </div>
       </div>
 
       <SectionTitle>Past sessions</SectionTitle>
