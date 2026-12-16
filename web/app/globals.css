@@ -178,54 +178,52 @@ body {
     background-color: transparent;
   }
 }
-/* The next session on My Club: a band of light travels round the card's edge, with a soft glow following it.
-   Each layer is a ring cut out of a turning circle of light (.edge-light). Only its rotation changes, so the
-   phone's graphics chip does the work. With Reduce Motion on, the light stays still. */
-@keyframes orbit {
+/* The next session on My Club: soft pools of colour drift slowly behind the words, which stay still.
+   Only the pools' position changes, so the phone's graphics chip does the work. Reduce Motion stops them. */
+@keyframes drift-a {
   to {
-    transform: translate(-50%, -50%) rotate(1turn);
+    transform: translate(62%, 48%) scale(1.25);
+  }
+}
+@keyframes drift-b {
+  to {
+    transform: translate(-66%, -44%) scale(1.2);
   }
 }
 .next-up {
   position: relative;
-  border-color: rgb(var(--club) / 0.35);
-  background: linear-gradient(160deg, rgb(var(--club) / 0.2), rgb(var(--club) / 0.06) 65%);
+  isolation: isolate;
+  border-color: rgb(var(--club) / 0.4);
+  background: rgb(var(--club) / 0.08);
 }
-.edge,
-.edge-ring {
+.drift {
   position: absolute;
   inset: 0;
+  z-index: -1;
+  overflow: hidden;
   border-radius: inherit;
   pointer-events: none;
 }
-.edge {
-  inset: -1.5px;
-}
-.edge-ring {
-  overflow: hidden;
-  padding: 2px;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-.edge-glow {
-  filter: blur(9px);
-}
-.edge-glow .edge-ring {
-  padding: 7px;
-}
-.edge-light {
+.drift i {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 1000px;
-  height: 1000px;
-  transform: translate(-50%, -50%);
-  background: conic-gradient(transparent 0 8%, rgb(var(--club)) 26%, var(--edge-tip) 31%, rgb(var(--club)) 33%, transparent 38% 100%);
-  animation: orbit 6s linear infinite;
+  width: 95%;
+  height: 85%;
+  background: radial-gradient(closest-side, var(--pool-a), transparent);
+  left: -30%;
+  top: -30%;
+  animation: drift-a 9s ease-in-out infinite alternate;
+}
+.drift i + i {
+  background: radial-gradient(closest-side, var(--pool-b), transparent);
+  left: auto;
+  top: auto;
+  right: -30%;
+  bottom: -30%;
+  animation: drift-b 12s ease-in-out infinite alternate;
 }
 :root {
-  --edge-tip: rgb(var(--club));
+  --pool-a: rgba(20, 184, 166, 0.42);
+  --pool-b: rgba(74, 222, 128, 0.34);
 }
 
 /* Money still to pay: a warm orange bar, the only one on the screen. */
@@ -236,7 +234,8 @@ body {
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --edge-tip: #d5fff8;
+    --pool-a: rgba(20, 184, 166, 0.55);
+    --pool-b: rgba(14, 116, 144, 0.6);
   }
   .pay-due {
     border-color: rgba(251, 146, 60, 0.55);

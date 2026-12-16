@@ -111,8 +111,7 @@ function Reply({ u, me }: { u: Upcoming; me: string }) {
 function NextSession({ u, me, now }: { u: Upcoming; me: string; now: string }) {
   return (
     <section className="glass next-up flex flex-col gap-3 p-4" aria-label="Next session">
-      <span className="edge edge-glow" aria-hidden><span className="edge-ring"><i className="edge-light" /></span></span>
-      <span className="edge" aria-hidden><span className="edge-ring"><i className="edge-light" /></span></span>
+      <span className="drift" aria-hidden><i /><i /></span>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[14px] font-bold text-club">Next session · {untilLabel(u.session_date, now)}</h2>
         <MyReply u={u} />
