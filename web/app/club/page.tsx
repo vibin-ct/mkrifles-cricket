@@ -40,10 +40,10 @@ export default async function ClubNetsPage() {
         {next ? <NextSession u={next} me={p.name} now={today()} /> : <Empty>No nets sessions booked yet. You&apos;ll get a notification when one is.</Empty>}
 
         {pay.length > 0 && (
-          <Link href="/club/payments" className="glass flex items-center gap-2 px-4 py-3" style={{ borderColor: "rgba(251,191,36,.45)" }}>
-            <span className="text-[16px] font-bold text-[#B45309] dark:text-[#FBBF24]">To pay {money(owed)}</span>
-            <span className="flex-1 text-[14px] text-club-muted">{plural(pay.length, "session")}</span>
-            <Chevron className="h-5 w-5 text-club-muted" />
+          <Link href="/club/payments" className="glass pay-due flex items-center gap-2 px-4 py-3.5">
+            <span className="text-[17px] font-bold">To pay {money(owed)}</span>
+            <span className="flex-1 text-[14px] font-medium">· {plural(pay.length, "session")}</span>
+            <Chevron className="h-5 w-5" />
           </Link>
         )}
 
@@ -111,6 +111,8 @@ function Reply({ u, me }: { u: Upcoming; me: string }) {
 function NextSession({ u, me, now }: { u: Upcoming; me: string; now: string }) {
   return (
     <section className="glass next-up flex flex-col gap-3 p-4" aria-label="Next session">
+      <span className="edge edge-glow" aria-hidden><span className="edge-ring"><i className="edge-light" /></span></span>
+      <span className="edge" aria-hidden><span className="edge-ring"><i className="edge-light" /></span></span>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[14px] font-bold text-club">Next session · {untilLabel(u.session_date, now)}</h2>
         <MyReply u={u} />

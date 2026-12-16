@@ -178,29 +178,71 @@ body {
     background-color: transparent;
   }
 }
-/* The next session on My Club: a teal glow that slowly breathes. Only the glow layer's opacity changes, so the
-   phone barely works for it. With Reduce Motion on, the glow stays still. */
-@keyframes breathe {
-  from {
-    opacity: 0.3;
-  }
+/* The next session on My Club: a band of light travels round the card's edge, with a soft glow following it.
+   Each layer is a ring cut out of a turning circle of light (.edge-light). Only its rotation changes, so the
+   phone's graphics chip does the work. With Reduce Motion on, the light stays still. */
+@keyframes orbit {
   to {
-    opacity: 1;
+    transform: translate(-50%, -50%) rotate(1turn);
   }
 }
 .next-up {
   position: relative;
-  border-color: rgb(var(--club) / 0.55);
+  border-color: rgb(var(--club) / 0.35);
   background: linear-gradient(160deg, rgb(var(--club) / 0.2), rgb(var(--club) / 0.06) 65%);
 }
-.next-up::before {
-  content: "";
+.edge,
+.edge-ring {
   position: absolute;
-  inset: -1px;
+  inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 0 1.5px rgb(var(--club) / 0.75), 0 0 26px 3px rgb(var(--club) / 0.4);
-  animation: breathe 2.6s ease-in-out infinite alternate;
+}
+.edge {
+  inset: -1.5px;
+}
+.edge-ring {
+  overflow: hidden;
+  padding: 2px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.edge-glow {
+  filter: blur(9px);
+}
+.edge-glow .edge-ring {
+  padding: 7px;
+}
+.edge-light {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1000px;
+  height: 1000px;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(transparent 0 8%, rgb(var(--club)) 26%, var(--edge-tip) 31%, rgb(var(--club)) 33%, transparent 38% 100%);
+  animation: orbit 6s linear infinite;
+}
+:root {
+  --edge-tip: rgb(var(--club));
+}
+
+/* Money still to pay: a warm orange bar, the only one on the screen. */
+.pay-due {
+  border-color: rgba(234, 88, 12, 0.45);
+  background: linear-gradient(100deg, rgba(251, 146, 60, 0.3), rgba(251, 146, 60, 0.12));
+  color: #9a3412;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --edge-tip: #d5fff8;
+  }
+  .pay-due {
+    border-color: rgba(251, 146, 60, 0.55);
+    background: linear-gradient(100deg, rgba(249, 115, 22, 0.34), rgba(249, 115, 22, 0.14));
+    color: #fdba74;
+  }
 }
 .animate-rise {
   animation: rise 0.22s ease-out both;

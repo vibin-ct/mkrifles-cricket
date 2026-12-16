@@ -30,14 +30,14 @@ export default async function ClubMatchesPage() {
   return (
     <Shell section="club" eyebrow={`Hi ${first}`}>
       {fees.owed.length > 0 && (
-        <Link href="/club/payments" className="glass flex items-center gap-3 px-4 py-3" style={{ borderColor: "rgba(251,191,36,.45)" }}>
+        <Link href="/club/payments" className="glass pay-due flex items-center gap-3 px-4 py-3">
           <span className="flex-1">
-            <span className="block text-[16px] font-bold text-[#B45309] dark:text-[#FBBF24]">
+            <span className="block text-[16px] font-bold">
               Match fees to pay {money(fees.owed.reduce((t, r) => t + r.fee, 0))}
             </span>
-            <span className="text-[13px] text-club-muted">{plural(fees.owed.length, "match", "matches")} · tap to see and mark paid</span>
+            <span className="text-[13px] font-medium">{plural(fees.owed.length, "match", "matches")} · tap to see and mark paid</span>
           </span>
-          <Chevron className="h-5 w-5 text-club-muted" />
+          <Chevron className="h-5 w-5" />
         </Link>
       )}
       <SectionTitle right={season.year}>My matches</SectionTitle>
