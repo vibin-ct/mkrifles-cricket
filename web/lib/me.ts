@@ -1,5 +1,6 @@
 import "server-only";
 import { q } from "./db";
+import { named } from "./format";
 import { calc, owes, today, type CalcRow, type RawRow } from "./rules";
 
 /*
@@ -22,20 +23,20 @@ export async function myPlayer(playerId: number): Promise<MyPlayer | null> {
 }
 
 /** All my nets rows (attendance and payments), newest first. */
-export type MyRow = CalcRow & { paid_by: string | null };
+export type MyRow = CalcRow & { paid_by: string | null; attended_by: string | null };
 export async function myRows(playerId: number): Promise<MyRow[]> {
   const rows = (await q(
     `select sp.id, sp.session_id, s.team_id, t.name as team, s.session_date::text as session_date,
             coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee, sp.player_id, p.name as player,
             coalesce(sp.attended, false) as attended, coalesce(sp.paid, false) as paid,
-            coalesce(sp.amount_paid, 0)::float8 as amount_paid, sp.paid_date::text as paid_date, sp.paid_by
+            coalesce(sp.amount_paid, 0)::float8 as amount_paid, sp.paid_date::text as paid_date, sp.paid_by, sp.attended_by
      from session_players sp join sessions s on s.id = sp.session_id
      join teams t on t.id = s.team_id join players p on p.id = sp.player_id
      where sp.player_id = $1 order by s.session_date desc, s.id desc`,
     [playerId],
-  )) as (RawRow & { paid_by: string | null })[];
+  )) as (RawRow & Pick<MyRow, "paid_by" | "attended_by">)[];
   const now = today();
-  return rows.map((r) => ({ ...calc(r, now), paid_by: r.paid_by }));
+  return rows.map((r) => ({ ...calc(r, now), paid_by: r.paid_by, attended_by: r.attended_by }));
 }
 
 /** The next nets session for my team, and whether I'm on its list. */
@@ -62,17 +63,20 @@ export async function myFixtures(p: MyPlayer): Promise<{ upcoming: Fixture[]; pl
      where m.team_id = $1 and coalesce(t.active, true)
      order by m.match_date, m.id`,
     [p.team_id, now, p.id],
-  )) as Fixture[];
+  ).then(named)) as Fixture[];
   // Today's match counts as coming up.
   return { upcoming: rows.filter((m) => m.match_date >= now), played: rows.filter((m) => m.match_date < now).reverse() };
 }
 
 /** My numbers for this calendar year. */
-export async function mySeason(p: MyPlayer, rows: CalcRow[]): Promise<Season> {
+export async function mySeason(p: MyPlayer, rows: MyRow[]): Promise<Season> {
   const now = today();
   const year = now.slice(0, 4);
-  const past = rows.filter((r) => r.session_date.startsWith(year) && r.session_date <= now);
+  // Completed sessions only: today's counts once I'm ticked as came, not while it's still to happen.
+  const past = rows.filter((r) => r.session_date.startsWith(year) && (r.session_date < now || (r.session_date === now && r.attended)));
   const attended = past.filter((r) => r.attended).length;
+  // I said Available and the manager hasn't marked it yet: not a 0%, just not known.
+  const unmarked = past.every((r) => !r.attended && r.attended_by === "player");
   const g = await q(
     `select count(*) filter (where exists (select 1 from match_players x where x.match_id = m.id and x.player_id = $2))::int as games,
             count(*)::int as "teamGames"
@@ -83,7 +87,7 @@ export async function mySeason(p: MyPlayer, rows: CalcRow[]): Promise<Season> {
     year,
     sessions: past.length,
     attended,
-    pct: past.length ? Math.round((attended / past.length) * 100) : null,
+    pct: past.length && !unmarked ? Math.round((attended / past.length) * 100) : null,
     games: g[0]?.games ?? 0,
     teamGames: g[0]?.teamGames ?? 0,
   };
@@ -171,6 +175,6 @@ export async function myMatchFees(p: MyPlayer): Promise<{ owed: MatchFee[]; paid
      where mp.player_id = $1 and m.match_date <= $2::date and coalesce(m.fee, 0) > 0
      order by m.match_date desc, m.id desc limit 40`,
     [p.id, today()],
-  )) as MatchFee[];
+  ).then(named)) as MatchFee[];
   return { owed: rows.filter((r) => !r.paid), paid: rows.filter((r) => r.paid).slice(0, 8) };
 }

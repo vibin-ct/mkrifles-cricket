@@ -1,6 +1,7 @@
 import { cache } from "react";
 import "server-only";
 import { q } from "./db";
+import { named } from "./format";
 import { calc, owes, today, type CalcRow, type RawRow } from "./rules";
 
 export type Team = { id: number; name: string };
@@ -135,7 +136,7 @@ export async function getMatches(tournamentId: number, teamId: number): Promise<
             (select count(*) from match_players x where x.match_id = m.id and coalesce(x.paid, false))::int as paid
      from matches m where m.tournament_id = $1 and m.team_id = $2 order by m.match_date desc, m.id desc`,
     [tournamentId, teamId],
-  )) as Match[];
+  ).then(named)) as Match[];
 }
 
 /** Matches each player has played in a tournament for a team, optionally up to a date / not counting one match. */

@@ -20,7 +20,8 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
     );
   const now = today();
   const [players, matches, apps] = await Promise.all([getPlayers(team.id), getMatches(tour.id, team.id), getAppearances(tour.id, team.id, { upto: now })]);
-  const played = matches.filter((m) => m.match_date <= now).length;
+  // Matches with nobody picked are left out: they would lower everyone's share of games.
+  const played = matches.filter((m) => m.match_date <= now && m.picked > 0).length;
   const rows = players
     .filter((p) => p.active || apps.has(p.id))
     .map((p) => {
@@ -41,6 +42,9 @@ export default async function AppearancesPage({ searchParams }: { searchParams: 
         <Metric label="Players used" value={rows.filter((r) => r.n > 0).length} />
         <Metric label="Due a game" value={due.length} tone={due.length ? "amber" : undefined} />
       </div>
+      <p className="-mt-1.5 px-1 text-[13px] text-club-muted">
+        Counts matches up to today with an XI picked. Upcoming matches aren&apos;t included.
+      </p>
       {due.length > 0 && (
         <DueList people={due.map((r) => ({ id: r.id, name: r.name }))} />
       )}

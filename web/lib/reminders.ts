@@ -1,6 +1,6 @@
 import "server-only";
 import { q } from "./db";
-import { money, shortDate } from "./format";
+import { tidyClub, money, shortDate } from "./format";
 import { notifyMembers, vapid } from "./push";
 import { today } from "./rules";
 
@@ -36,7 +36,7 @@ export async function sendMatchFeeReminders(): Promise<{ players: number; sent: 
       sent += (
         await notifyMembers([d.member_id], {
           title: `Match fee: ${money(d.fee)}`,
-          body: `vs ${d.opponent} on ${shortDate(d.match_date)}. Tap I've paid once you've paid the captain.`,
+          body: `vs ${tidyClub(d.opponent)} on ${shortDate(d.match_date)}. Tap I've paid once you've paid the captain.`,
           url: "/club/payments",
         })
       ).sent;

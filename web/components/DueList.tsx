@@ -12,7 +12,7 @@ export default function DueList({ people }: { people: { id: number; name: string
 
   return (
     <section className="glass px-4 py-3">
-      <div className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-club-muted">Due a game</div>
+      <div className="mb-2 text-[13px] font-semibold text-club-muted">Due a game</div>
       <div className="flex flex-wrap gap-1.5">
         {shown.map((p) => (
           <span

@@ -3,6 +3,7 @@ import MatchPayEditor from "@/components/MatchPayEditor";
 import QuerySelect from "@/components/QuerySelect";
 import Shell from "@/components/Shell";
 import TeamPickers from "@/components/TeamPickers";
+import { Chevron } from "@/components/Icons";
 import { Empty, Pill } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -58,7 +59,7 @@ export default async function MatchPaymentsPage({ searchParams }: { searchParams
         ) : (
           <span>
             No match fee set.{" "}
-            <Link href={`/team/xi${qs}&m=${m.id}`} className="font-semibold text-club underline-offset-2 hover:underline">
+            <Link href={`/team/xi${qs}&m=${m.id}`} className="font-semibold text-club underline underline-offset-2">
               Edit the match
             </Link>{" "}
             to add one.
@@ -68,7 +69,13 @@ export default async function MatchPaymentsPage({ searchParams }: { searchParams
       </section>
       {!m.fee ? null : rows.length === 0 ? (
         <Empty>
-          Nobody picked yet. <Link href={`/team/xi${qs}&m=${m.id}`} className="font-semibold text-club underline">Pick the XI</Link>.
+          <p>Nobody picked yet.</p>
+          <Link
+            href={`/team/xi${qs}&m=${m.id}`}
+            className="mt-3 inline-flex h-11 items-center gap-1 rounded-full bg-club/15 pl-5 pr-3.5 text-[16px] font-semibold text-club transition active:scale-95"
+          >
+            Pick the XI <Chevron className="h-4 w-4" />
+          </Link>
         </Empty>
       ) : (
         <MatchPayEditor key={m.id} mid={m.id} fee={m.fee} rows={rows} />

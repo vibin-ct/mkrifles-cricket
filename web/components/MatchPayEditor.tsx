@@ -21,6 +21,8 @@ export default function MatchPayEditor({ mid, fee, rows: initial }: { mid: numbe
   const paid = rows.filter((r) => r.paid).length;
   const allPaid = rows.length > 0 && paid === rows.length;
 
+  const setAll = (paid: boolean) => setRows((rs) => rs.map((r) => ({ ...r, paid })));
+
   const save = () =>
     start(async () => {
       try {
@@ -43,17 +45,27 @@ export default function MatchPayEditor({ mid, fee, rows: initial }: { mid: numbe
         <Metric label="Paid" value={paid} tone="green" />
         <Metric label="Owed" value={money((rows.length - paid) * fee)} tone={paid < rows.length ? "amber" : undefined} />
       </div>
-      <button
-        type="button"
-        onClick={() => setRows((rs) => rs.map((r) => ({ ...r, paid: !allPaid })))}
-        className="flex h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-[#D97706]/60 bg-[rgba(245,158,11,0.10)] px-3 text-left text-[#B45309] transition active:scale-[.97] dark:border-[#FBBF24]/50 dark:bg-[rgba(251,191,36,0.10)] dark:text-[#FBBF24]"
-      >
-        <DoubleCheck />
-        <span className="min-w-0 leading-tight">
-          <span className="block text-[15px] font-bold">{allPaid ? "Clear all" : "All paid"}</span>
-          <span className="block truncate text-[12px] font-medium opacity-75">{allPaid ? "Untick everyone" : `Everyone paid ${money(fee)}`}</span>
-        </span>
-      </button>
+      {allPaid ? (
+        // Status: only when nobody owes anything.
+        <div
+          role="status"
+          className="flex min-h-[58px] items-center gap-2.5 rounded-[16px] border-[1.5px] border-[#14B8A6]/60 bg-[rgba(20,184,166,0.12)] pl-3 text-[#0F766E] dark:border-[#14B8A6]/50 dark:text-[#22C55E]"
+        >
+          <DoubleCheck />
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-[15px] font-bold">All paid</span>
+            <span className="block truncate text-[12px] font-medium opacity-80">Everyone paid {money(fee)}</span>
+          </span>
+          <button type="button" onClick={() => setAll(false)} className="h-11 shrink-0 px-4 text-[14px] font-semibold text-club-muted">
+            Clear all
+          </button>
+        </div>
+      ) : (
+        // Shortcut: ticks everyone, nothing is saved until Save.
+        <button type="button" onClick={() => setAll(true)} className="btn-ghost flex w-full items-center justify-center gap-2">
+          <DoubleCheck /> Mark everyone as paid
+        </button>
+      )}
       <section className="glass overflow-hidden">
         <div className="flex items-center px-4 py-2 text-[13px] font-semibold text-club-muted">
           <span className="flex-1">Player</span>

@@ -355,3 +355,35 @@ test("match fees: picked players pay from match day; the captain's tracker and t
     await admin.form("setAccounts", { on: "0" }, { page: "/admin" });
   }
 });
+
+test("match day names and the payments tracker: club casing, Pick the XI link, All paid only when nobody owes", async () => {
+  const mid = await match(day(-2), "bedford cc", "5");
+  assert.match((await admin.form("createMatch", { tournament_id: 1, team_id: 1, match_date: day(-2), opponent: "Bedford cc", venue: "", home_away: "Home", fee: "5" }, { page: "/team" })).err ?? "", /already exists/);
+  const page = async () => unq((await admin.html(`/team/payments?t=1&team=1&m=${mid}`)).body).split("<script")[0] + unq((await admin.html(`/team/payments?t=1&team=1&m=${mid}`)).body);
+  let h = await page();
+  assert.match(h, /vs Bedford CC/);
+  assert.match(h, /Nobody picked yet/);
+  assert.match(h, new RegExp(`href="/team/xi\\?[^"]*m=${mid}"[^>]*>Pick the XI`));
+
+  const xi = unq((await admin.html(`/team/xi?t=1&team=1&m=${mid}`)).body);
+  const benId = Number(/"id":(\d+),"name":"Ben Carter 2"/.exec(xi)?.[1]);
+  assert.equal((await admin.call("saveXI", [mid, [benId]], { page: "/team/xi" })).value?.ok, true);
+  h = await page();
+  assert.match(h, /Mark everyone as paid/);
+  assert.doesNotMatch(h, /Everyone paid/, "no All paid banner while someone owes");
+  const row = /"id":(\d+),"name":"Ben Carter 2","paid":false/.exec(h);
+  assert.ok(row);
+  await admin.call("saveMatchPayments", [mid, [{ id: Number(row[1]), paid: true }]], { page: "/team/payments" });
+  h = await page();
+  assert.match(h, /All paid[\s\S]*Everyone paid £5\.00/);
+  assert.doesNotMatch(h, /Mark everyone as paid/);
+});
+
+test("attendance shows — until a session has been completed, not 0%", async () => {
+  const ann = await member(`Ann Firsttimer ${tag}`, "annf", "1");
+  const sid = await session(day(0), `Tonight ${tag}`);
+  await ann.form("replyNets", { session: sid, reply: "in" }, { page: "/club" });
+  const h = unq((await ann.html("/club")).body);
+  assert.match(h, /You&#x27;re in/);
+  assert.match(h, />—<\/div><div[^>]*>Attendance</);
+});

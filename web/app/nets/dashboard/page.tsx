@@ -242,7 +242,7 @@ function Table({ head, rows, foot }: { head: string[]; rows: React.ReactNode[][]
     <section className="glass overflow-x-auto">
       <table className="w-full text-[15px]">
         <thead>
-          <tr className="text-left text-[11px] font-bold uppercase tracking-wide text-club-muted">
+          <tr className="text-left text-[13px] font-semibold text-club-muted">
             {head.map((h, i) => (
               <th key={h} className={`whitespace-nowrap px-3 py-2.5 first:pl-4 ${i > 0 ? "text-right" : ""} ${i === head.length - 1 ? "pr-4" : ""}`}>
                 {h}

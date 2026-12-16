@@ -43,7 +43,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
 export function DateBlock({ mon, day, muted = false }: { mon: string; day: string; muted?: boolean }) {
   return (
     <div className={`w-12 shrink-0 text-center ${muted ? "text-club-soft" : ""}`}>
-      <div className={`text-[11px] font-bold uppercase ${muted ? "" : "text-club-red"}`}>{mon}</div>
+      <div className={`text-[12px] font-bold ${muted ? "" : "text-club-red"}`}>{mon}</div>
       <div className="text-[22px] font-bold leading-tight">{day}</div>
     </div>
   );

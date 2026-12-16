@@ -50,7 +50,7 @@ export default function Shell({
       <header className="mb-4 flex items-center gap-3">
         <Image src="/icons/logo.png" alt="MK Rifles Cricket Club" width={56} height={56} className="h-14 w-14 object-contain opacity-95" priority />
         <div className="flex-1">
-          <div className="text-[13px] font-semibold uppercase tracking-wider text-club-muted">{eyebrow ?? EYEBROW[section]}</div>
+          <div className="text-[14px] font-semibold text-club-muted">{eyebrow ?? EYEBROW[section]}</div>
           <h1 className="text-[34px] font-bold leading-[1.2] text-club-head">{TITLE[section]}</h1>
         </div>
       </header>

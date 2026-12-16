@@ -38,23 +38,35 @@ export default function AppearancesList({ rows, played }: { rows: AppRow[]; play
   return (
     <>
       <div className="-mt-1 flex flex-col gap-2">
-        <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Filter by fairness">
+        {/* Runs to the screen edges, so a pill scrolls off the screen instead of being cut at the margin. */}
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Filter by fairness">
           {BUCKETS.map((b) => {
             const on = bucket === b.k;
             return (
               <button
                 key={b.k}
                 type="button"
-                onClick={() => setBucket(b.k)}
+                onClick={(e) => {
+                  setBucket(b.k);
+                  e.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+                }}
                 aria-pressed={on}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-[14px] font-semibold transition active:scale-95 ${pillCls(b.k, on)}`}
+                className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-[14px] font-semibold transition active:scale-95 ${pillCls(b.k, on)}`}
               >
                 {b.label} <span className="tabular-nums opacity-80">({inBucket(b.k).length})</span>
               </button>
             );
           })}
         </div>
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setFewest((x) => !x)}
+            className="-ml-1 inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-club transition hover:bg-club/5"
+            aria-label={`Sorted ${fewest ? "fewest" : "most"} games first. Tap to swap.`}
+          >
+            <span aria-hidden>⇅</span> {fewest ? "Fewest first" : "Most first"}
+          </button>
           {searching && (
             <input
               autoFocus
@@ -65,14 +77,6 @@ export default function AppearancesList({ rows, played }: { rows: AppRow[]; play
               className="field h-9 min-w-0 flex-1 rounded-full text-[17px]"
             />
           )}
-          <button
-            type="button"
-            onClick={() => setFewest((x) => !x)}
-            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-club transition hover:bg-club/5"
-            aria-label={`Sorted ${fewest ? "fewest" : "most"} games first. Tap to swap.`}
-          >
-            <span aria-hidden>⇅</span> {fewest ? "Fewest first" : "Most first"}
-          </button>
           <button
             type="button"
             onClick={() => {

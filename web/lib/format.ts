@@ -17,3 +17,20 @@ export const addDays = (s: string, n: number) => {
 };
 
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+/** Club names as clubs write them: "Bedford cc" -> "Bedford CC", "st albans cc" -> "St Albans CC".
+ *  A name typed with its own capitals keeps them; only CC and XI are always put right. */
+export function tidyClub<T extends string | null | undefined>(name: T): T {
+  if (!name) return name;
+  const typed = /\p{Lu}/u.test(name);
+  return name
+    .split(" ")
+    .map((w, i) => {
+      if (/^(cc|xi)$/i.test(w)) return w.toUpperCase();
+      if (typed || !/^\p{Ll}[\p{Ll}'’-]*$/u.test(w) || (i > 0 && /^(and|of|the|in|on|at|upon|de)$/.test(w))) return w;
+      return w[0].toUpperCase() + w.slice(1);
+    })
+    .join(" ") as T;
+}
+/** For rows saved before names were tidied on saving. */
+export const named = <R extends object>(rows: R[]) => rows.map((r) => ("opponent" in r ? { ...r, opponent: tidyClub(r.opponent as string) } : r));

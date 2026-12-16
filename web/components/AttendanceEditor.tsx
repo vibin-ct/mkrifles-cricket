@@ -220,7 +220,7 @@ export default function AttendanceEditor({
       )}
 
       <section className={`glass overflow-hidden pt-1 ${locked ? "bg-[rgba(240,242,241,.6)] dark:bg-[rgba(20,26,22,.6)]" : ""}`}>
-        <div className="flex items-center py-2 pl-4 pr-3 text-[11px] font-bold uppercase tracking-wide text-club-muted">
+        <div className="flex items-center py-2 pl-4 pr-3 text-[13px] font-semibold text-club-muted">
           <span className="flex-1">Player</span>
           <span className="w-11 text-center">Came</span>
           <span className="w-11 text-center">Paid</span>

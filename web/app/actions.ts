@@ -20,7 +20,7 @@ import {
 } from "@/lib/auth";
 import { clubName, clubTeamId } from "@/lib/club";
 import { ATTENDED } from "@/lib/me";
-import { dayLabel } from "@/lib/format";
+import { dayLabel, tidyClub } from "@/lib/format";
 import { notifyAll, notifyPlayers } from "@/lib/push";
 import { pushEndpointOk } from "@/lib/webpush";
 import { q, tx } from "@/lib/db";
@@ -259,7 +259,7 @@ export async function createMatch(f: FormData) {
   const tour = id(f, "tournament_id");
   const team = id(f, "team_id");
   const date = s(f, "match_date");
-  const opp = txt(f, "opponent", MAX.opponent);
+  const opp = tidyClub(txt(f, "opponent", MAX.opponent));
   const venue = txt(f, "venue", MAX.venue);
   const back = `/team?t=${tour}&team=${team}`;
   const fee = amount(s(f, "fee") || 0, MAX_FEE);
@@ -267,6 +267,12 @@ export async function createMatch(f: FormData) {
   if (!opp) redirect(withMsg(back, "err", opp == null ? "Keep the opponent's name under 100 characters." : "Enter the opponent's name."));
   if (venue == null) redirect(withMsg(back, "err", "Keep the venue under 100 characters."));
   if (!isDate(date)) redirect(withMsg(back, "err", "Pick a date."));
+  // The database only blocks an exact repeat; "Bedford cc" and "Bedford CC" are the same club.
+  const same = await q(
+    "select 1 from matches where tournament_id = $1 and team_id = $2 and match_date = $3::date and lower(opponent) = lower($4) limit 1",
+    [tour, team, date, opp],
+  );
+  if (same.length) redirect(withMsg(back, "err", "That match day already exists."));
   let mid = 0;
   try {
     const r = await q(
@@ -291,7 +297,7 @@ export async function updateMatch(f: FormData) {
   const tour = id(f, "t");
   const team = id(f, "team");
   const date = s(f, "match_date");
-  const opp = txt(f, "opponent", MAX.opponent);
+  const opp = tidyClub(txt(f, "opponent", MAX.opponent));
   const venue = txt(f, "venue", MAX.venue);
   // Return to the screen the edit came from (the match's Pick XI), only ever a Team page.
   const b = safeNext(s(f, "back"));
@@ -361,7 +367,7 @@ export async function saveXI(mid: number, players: number[]): Promise<{ ok: bool
     try {
       notified = (
         await notifyPlayers(added, {
-          title: `You're picked: ${m.team} vs ${m.opponent}`,
+          title: `You're picked: ${m.team} vs ${tidyClub(m.opponent)}`,
           body: `${dayLabel(m.match_date)} · ${m.home_away}${m.venue ? ` · ${m.venue}` : ""}`,
           url: "/club/matches",
         })

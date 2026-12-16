@@ -73,7 +73,7 @@ export function MatchActions({ m, tour, team, back }: { m: M; tour: number; team
     <section className={`glass ${menu ? "relative z-40" : ""}`}>
       <div className="flex items-center gap-2 py-2 pl-4 pr-2">
         <div className="min-w-0 flex-1">
-          <div className="text-[12px] font-semibold uppercase tracking-wide text-club-muted">Match details</div>
+          <div className="text-[13px] font-semibold text-club-muted">Match details</div>
           <div className="truncate text-[15px]">
             {m.home_away}
             {m.venue ? ` · ${m.venue}` : ""}
