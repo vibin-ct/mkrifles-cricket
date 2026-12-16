@@ -1,4 +1,4 @@
-// The pilot's separate tables in the shared database: the set-up script, and the check that stops a wrong set-up.
+// The app's separate tables in the shared database: the set-up script, and the check that stops a wrong set-up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,7 +7,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { schemaProblem } from "../../lib/schemaguard.ts";
 
-const script = fs.readFileSync("scripts/pilot-supabase.sql", "utf8");
+const script = fs.readFileSync("scripts/app-supabase.sql", "utf8");
 const schema = fs.readFileSync("lib/schema.sql", "utf8");
 const ready = script.replace("'PASTE-PASSWORD-HERE'", "'testonly0123456789testonly'");
 
@@ -28,8 +28,8 @@ test("the script refuses to run until a password is chosen", async () => {
   await db.close();
 });
 
-test("the pilot gets its own tables and can't read or change the live ones", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mkr-pilot-"));
+test("the app gets its own tables and can't read or change the old app's", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mkr-app-"));
   let db = new PGlite(dir);
   // "Live" tables with a row, then the script (twice: running it again is harmless).
   await db.exec(schema);
@@ -38,12 +38,12 @@ test("the pilot gets its own tables and can't read or change the live ones", asy
   const before = (await db.query(shape, ["public"])).rows;
   await db.exec(ready);
   const out = await db.exec(ready);
-  assert.deepEqual(out.at(-1)!.rows, [{ pilot_tables: 15, live_tables_pilot_can_touch: 0 }]);
-  assert.deepEqual((await db.query(shape, ["public"])).rows, before, "live tables unchanged");
+  assert.deepEqual(out.at(-1)!.rows, [{ app_tables: 15, old_app_tables_reachable: 0 }]);
+  assert.deepEqual((await db.query(shape, ["public"])).rows, before, "old app's tables unchanged");
   assert.deepEqual((await db.query(shape, ["mkr_pilot"])).rows, before, "same tables and columns as the app expects");
   await db.close();
 
-  // Sign in as the pilot, as its Vercel deployment would.
+  // Sign in as the app, as its Vercel deployment would.
   db = new PGlite({ dataDir: dir, username: "mkr_pilot" });
   // Postgres applies the login's stored settings when it connects; PGlite doesn't, so check it is stored and apply it here.
   const stored = (await db.query("select rolconfig::text as c from pg_roles where rolname = 'mkr_pilot'")).rows;
@@ -51,7 +51,7 @@ test("the pilot gets its own tables and can't read or change the live ones", asy
   await db.exec("set search_path = mkr_pilot");
   assert.deepEqual((await db.query("select current_user::text as u, current_schema()::text as s")).rows, [{ u: "mkr_pilot", s: "mkr_pilot" }]);
   assert.equal((await db.query("select * from teams")).rows.length, 0, "starts empty");
-  await db.exec("insert into teams (name) values ('Pilot team'); alter table members enable row level security; alter table teams add column extra int;");
+  await db.exec("insert into teams (name) values ('App team'); alter table members enable row level security; alter table teams add column extra int;");
   for (const sql of ["select * from public.teams", "insert into public.teams (name) values ('x')", "update public.teams set name = 'x'", "delete from public.teams", "alter table public.teams add column x int", "drop table public.teams", "create table public.x (id int)"])
     await assert.rejects(db.query(sql), /permission denied|must be owner/, sql);
   await db.close();

@@ -1,5 +1,5 @@
-// Prints fresh secrets for the pilot's own Vercel project. Nothing is saved or sent anywhere.
-//   node scripts/pilot-secrets.mjs
+// Prints fresh secrets for the app's own Vercel project. Nothing is saved or sent anywhere.
+//   node scripts/app-secrets.mjs
 import crypto from "node:crypto";
 
 const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";

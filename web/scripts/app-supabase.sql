@@ -1,8 +1,8 @@
--- MK Rifles pilot: a separate set of tables in the same Supabase database.
--- Run once in Supabase > SQL Editor, as one script. It never reads or changes the live tables (schema "public").
+-- MK Rifles app: a separate set of tables in the same Supabase database.
+-- Run once in Supabase > SQL Editor, as one script. It never reads or changes the old app's tables (schema "public").
 --
 -- BEFORE RUNNING: replace PASTE-PASSWORD-HERE below with a new password of your own:
--- letters and numbers only, at least 24 characters. Keep it: it goes into the pilot's DATABASE_URL on Vercel.
+-- letters and numbers only, at least 24 characters. Keep it: it goes into the app's DATABASE_URL on Vercel.
 begin;
 
 do $$
@@ -19,7 +19,7 @@ begin
   end if;
 end $$;
 
--- The pilot's own login. It owns the schema "mkr_pilot", always works in it, and gets no rights on the live tables.
+-- The app's own login. It owns the schema "mkr_pilot", always works in it, and gets no rights on the old app's tables.
 grant mkr_pilot to current_user;
 create schema if not exists mkr_pilot authorization mkr_pilot;
 alter role mkr_pilot set search_path = mkr_pilot;
@@ -96,9 +96,9 @@ create table if not exists notification_log (member_id int not null references m
 reset role;
 commit;
 
--- Check. Expected: pilot_tables = 15, live_tables_pilot_can_touch = 0.
+-- Check. Expected: app_tables = 15, old_app_tables_reachable = 0.
 select
-  (select count(*) from pg_tables where schemaname = 'mkr_pilot') as pilot_tables,
+  (select count(*) from pg_tables where schemaname = 'mkr_pilot') as app_tables,
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p')
-      and has_table_privilege('mkr_pilot', c.oid, 'select, insert, update, delete, truncate')) as live_tables_pilot_can_touch;
+      and has_table_privilege('mkr_pilot', c.oid, 'select, insert, update, delete, truncate')) as old_app_tables_reachable;
