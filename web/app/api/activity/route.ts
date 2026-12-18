@@ -1,4 +1,4 @@
-import { recordProblem, recordView } from "@/lib/activity";
+import { recordProblem, recordViews } from "@/lib/activity";
 import { KINDS, type Kind } from "@/lib/activityrules";
 import { approved, getMember } from "@/lib/members";
 
@@ -19,7 +19,9 @@ export async function POST(req: Request) {
     const b = JSON.parse(raw) as Record<string, unknown>;
     const m = await getMember();
     if (!b || !approved(m)) return OK();
-    if (b.view) await recordView(m.id, b.view);
+    // "view" (one at a time) is how copies of the app from before 18 Dec 2026 send it.
+    const views = Array.isArray(b.views) ? b.views : b.view ? [b.view] : [];
+    if (views.length) await recordViews(m.id, views);
     else if (KINDS.includes(b.kind as Kind))
       await recordProblem({ kind: b.kind as Kind, address: b.at, message: b.message, stack: b.stack, build: b.build, member: m.id, ua: req.headers.get("user-agent") });
   } catch (e) {

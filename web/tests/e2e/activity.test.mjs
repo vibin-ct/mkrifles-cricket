@@ -37,7 +37,8 @@ before(async () => {
 
 test("views are counted for approved members and shown to admins only", async () => {
   assert.match(await page(), /Using it now/);
-  for (let i = 0; i < 3; i++) assert.equal((await post(player, { view: "/club/payments" })).status, 204);
+  assert.equal((await post(player, { view: "/club/payments" })).status, 204);
+  assert.equal((await post(player, { views: ["/club/payments", "/club", "/club/payments"] })).status, 204);
   const h = await page();
   assert.match(h, new RegExp(`Tracy ${tag}`));
   assert.match(h, /My payments[\s\S]{0,200}1 member · 3 views/);
@@ -80,7 +81,7 @@ test("strangers, other sites and nonsense are ignored", async () => {
   await post(player, { kind: "save", at: "/club", message: `cross${tag}` }, { "sec-fetch-site": "cross-site" });
   await post(player, { kind: "other", message: `kind${tag}` });
   await post(player, { kind: "save", message: "Locked. Please unlock and try again." });
-  for (const body of [null, 5, [], { view: { a: 1 } }]) assert.equal((await post(player, body)).status, 204);
+  for (const body of [null, 5, [], { view: { a: 1 } }, { views: [null, { a: 1 }] }, { views: "x" }]) assert.equal((await post(player, body)).status, 204);
   const all = JSON.stringify(await (await feed()).json());
   assert.doesNotMatch(all, new RegExp(`(stranger|cross|kind)${tag}|Locked`));
 });

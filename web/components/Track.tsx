@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { reportProblem, reportView } from "@/lib/report";
+import { flushViews, reportProblem, reportView } from "@/lib/report";
 
 /** Notes each screen a member opens, and faults no other code caught. See app/api/activity. */
 export default function Track() {
@@ -15,7 +15,10 @@ export default function Track() {
     };
     seen();
     // Back to an app left open: that counts as using it again.
-    const onShow = () => document.visibilityState === "visible" && Date.now() - last.current > 120_000 && seen();
+    const onShow = () => {
+      if (document.visibilityState === "hidden") flushViews(); // leaving the app: send what is waiting
+      else if (Date.now() - last.current > 120_000) seen();
+    };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [path]);
