@@ -70,10 +70,10 @@ test("first-admin set-up closes once an admin exists", async () => {
 
 test("request access: checks input, waits for approval, no duplicate emails", async () => {
   const b = new Browser();
-  assert.match((await b.form("register", { name: "", email: email("x"), password: "player-pass-1" }, { page: "/register" })).err ?? "", /full name/);
+  assert.match((await b.form("register", { name: "", email: email("x"), password: "player-pass-1" }, { page: "/register" })).err ?? "", /first name/);
   assert.match((await b.form("register", { name: "X", email: "not-an-email", password: "player-pass-1" }, { page: "/register" })).err ?? "", /valid email/);
   assert.match((await b.form("register", { name: "X", email: email("x"), password: "short" }, { page: "/register" })).err ?? "", /at least 8/);
-  assert.match((await b.form("register", { name: "X".repeat(101), email: email("x"), password: "player-pass-1" }, { page: "/register" })).err ?? "", /under 100/);
+  assert.match((await b.form("register", { name: "X".repeat(101), email: email("x"), password: "player-pass-1" }, { page: "/register" })).err ?? "", /under 50/);
   const { b: p, r } = await register("ann");
   assert.equal(new URL(r.location, BASE).pathname, "/pending");
   assert.match((await p.html("/pending")).body, /Waiting for approval/);
@@ -84,6 +84,18 @@ test("request access: checks input, waits for approval, no duplicate emails", as
   const n = (await admin.html("/admin")).body.split(email("ann")).length;
   await register("ann");
   assert.equal((await admin.html("/admin")).body.split(email("ann")).length, n);
+});
+
+test("sign-up needs a first name; the last name is optional and joined on", async () => {
+  const none = await new Browser().form("register", { first: " ", last: "Kaur", email: email("nofirst"), password: "player-pass-1" }, { page: "/register" });
+  assert.match(none.err ?? "", /first name/);
+  const long = await new Browser().form("register", { first: "A".repeat(51), last: "", email: email("long"), password: "player-pass-1" }, { page: "/register" });
+  assert.match(long.err ?? "", /under 50/);
+  await new Browser().form("register", { first: "Priya", last: "Kaur", email: email("priya"), password: "player-pass-1" }, { page: "/register" });
+  await new Browser().form("register", { first: "Kofi", last: "", email: email("kofi"), password: "player-pass-1" }, { page: "/register" });
+  const list = (await admin.html("/admin")).body;
+  assert.match(list, /Priya Kaur/);
+  assert.match(list, />Kofi</);
 });
 
 test("sign-up and sign-in never reveal whether an email has an account", async () => {

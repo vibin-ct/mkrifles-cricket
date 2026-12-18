@@ -658,13 +658,18 @@ export async function signIn(f: FormData) {
 const PENDING_MAX = 200;
 
 export async function register(f: FormData) {
-  const name = txt(f, "name", MAX.name);
+  // First name is needed, last name is up to them. Stored together as the member's name, as before.
+  // (A form opened before this change still sends one "name" box.)
+  const first = txt(f, f.has("first") ? "first" : "name", 50);
+  const last = txt(f, "last", 50);
+  const name = first == null || last == null ? null : [first, last].filter(Boolean).join(" ");
   const email = normEmail(f.get("email"));
   const phone = txt(f, "phone", 30);
   const pw = String(f.get("password") ?? "");
-  const keep = new URLSearchParams({ name: name ?? "", email, phone: phone ?? "" }).toString();
+  const keep = new URLSearchParams({ first: first ?? "", last: last ?? "", email, phone: phone ?? "" }).toString();
   const back = `/register?${keep}`;
-  if (!name) redirect(withMsg(back, "err", name == null ? "Keep your name under 100 characters." : "Enter your full name."));
+  if (name == null) redirect(withMsg(back, "err", "Keep each name under 50 characters."));
+  if (!first) redirect(withMsg(back, "err", "Enter your first name."));
   if (!isEmail(email)) redirect(withMsg(back, "err", "Enter a valid email address, like name@gmail.com."));
   if (phone == null || (phone && !/^[+\d][\d ()-]{6,}$/.test(phone))) redirect(withMsg(back, "err", "Enter a valid phone number, or leave it empty."));
   const bad = pwProblem(pw);

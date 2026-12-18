@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { askLater, register, supported, turnedOff, turnOnPush, waiting } from "@/lib/pushclient";
+import { alreadyAsked, markAsked, register, supported, turnedOff, turnOnPush } from "@/lib/pushclient";
 import { toast } from "./Flash";
 
 /**
  * Notifications are on by default, as far as phones allow: they insist on one tap from the player, so the app asks
- * as soon as it is opened. Where the phone already allows it, this registers quietly. A player who turned
- * notifications off on Me is left alone; "Not now" asks again after 3 days.
+ * once, the first time the app is opened on that phone, and never again whatever they answer (Me has the switch).
+ * Where the phone already allows it, this registers quietly. A player who turned notifications off on Me is left alone.
  */
 export default function PushPrompt({ publicKey, member }: { publicKey: string; member: number }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +18,10 @@ export default function PushPrompt({ publicKey, member }: { publicKey: string; m
     // An iPhone in Safari has no PushManager, so it is only asked in the home-screen app.
     if (!supported() || turnedOff() || Notification.permission === "denied") return;
     if (Notification.permission === "default") {
-      if (!waiting()) setOpen(true);
+      if (!alreadyAsked()) {
+        markAsked();
+        setOpen(true);
+      }
       return;
     }
     // Allowed already: make sure this phone is registered to whoever is signed in now. Once per visit.
@@ -33,10 +36,7 @@ export default function PushPrompt({ publicKey, member }: { publicKey: string; m
       .catch(() => {});
   }, [publicKey, member]);
 
-  const later = () => {
-    askLater(3);
-    setOpen(false);
-  };
+  const later = () => setOpen(false);
   useEffect(() => {
     if (!open) return;
     yes.current?.focus();
@@ -49,7 +49,6 @@ export default function PushPrompt({ publicKey, member }: { publicKey: string; m
     setBusy(true);
     const r = await turnOnPush(publicKey);
     setBusy(false);
-    if (r.state === "off") askLater(3);
     setOpen(false);
     if (r.state === "on") toast("Notifications are on");
     else if (r.error) toast(r.error, true);
@@ -67,7 +66,7 @@ export default function PushPrompt({ publicKey, member }: { publicKey: string; m
       >
         <h2 id="push-title" className="text-[19px] font-bold">Get club notifications</h2>
         <p className="mt-2 text-[15px] text-club-ink2">New nets sessions, when you&apos;re picked for a match, and match fees to pay.</p>
-        <p className="mt-1 text-[13px] text-club-muted">Tap Turn on, then Allow. You can turn them off any time in Me.</p>
+        <p className="mt-1 text-[13px] text-club-muted">Tap Turn on, then Allow. You can change this any time in Me.</p>
         <button ref={yes} type="button" className="btn-primary mt-4 w-full" onClick={turnOn} disabled={busy}>
           {busy ? "One moment…" : "Turn on"}
         </button>

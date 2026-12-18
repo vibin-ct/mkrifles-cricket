@@ -3,7 +3,6 @@ import { savePushSubscription } from "@/app/actions";
 
 // "Off" is remembered on the phone, so the app never asks or turns notifications back on against the player's choice.
 const OFF = "mkr-push-off";
-const LATER = "mkr-push-later";
 const get = (k: string) => {
   try {
     return localStorage.getItem(k);
@@ -19,8 +18,7 @@ const put = (k: string, v: string | null) => {
 };
 export const turnedOff = () => get(OFF) === "1";
 export const setTurnedOff = (off: boolean) => put(OFF, off ? "1" : null);
-export const askLater = (days: number) => put(LATER, String(Date.now() + days * 864e5));
-export const waiting = () => Number(get(LATER) ?? 0) > Date.now();
+export { alreadyAsked, markAsked } from "./pushask";
 
 export const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 

@@ -23,9 +23,15 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       }
     >
       <form action={register} className="flex flex-col gap-3 text-left">
-        <div>
-          <label htmlFor="name" className="label">Full name</label>
-          <input id="name" name="name" autoComplete="name" required maxLength={100} defaultValue={sp.name ?? ""} className="field h-[50px]" />
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label htmlFor="first" className="label">First name</label>
+            <input id="first" name="first" autoComplete="given-name" autoCapitalize="words" required maxLength={50} defaultValue={sp.first ?? ""} className="field h-[50px]" />
+          </div>
+          <div>
+            <label htmlFor="last" className="label">Last name <span className="font-normal">(optional)</span></label>
+            <input id="last" name="last" autoComplete="family-name" autoCapitalize="words" maxLength={50} defaultValue={sp.last ?? ""} className="field h-[50px]" />
+          </div>
         </div>
         <EmailField start={sp.email ?? ""} />
         <div>
