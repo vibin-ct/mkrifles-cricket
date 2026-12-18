@@ -57,13 +57,26 @@ test("staff pages all load once unlocked", async () => {
 test("a nets session: create, mark attendance and payment, export, delete", async () => {
   const b = await staff();
   const players = [...(await b.html(`/nets/session?team=${T1}`)).body.matchAll(/value="(\d+)"/g)].map((m) => Number(m[1])).slice(0, 3);
-  const created = await b.call("saveSession", [{ team_id: T1, session_date: "2026-11-20", venue: "Test nets", fee: 6, notes: "e2e", players: [1, 2, 3] }], { page: "/nets/session" });
+  const created = await b.call("saveSession", [{ team_id: T1, session_date: "2026-11-20", venue: "Test nets", fee: 6, notes: "e2e", start_time: "19:00", end_time: "21:00", players: [1, 2, 3] }], { page: "/nets/session" });
   assert.equal(created.status, 200);
   assert.equal(created.value?.ok, true, created.text.slice(0, 300));
   const sid = created.value.id;
 
-  const dup = await b.call("saveSession", [{ team_id: T1, session_date: "2026-11-20", venue: "Test nets", fee: 6, notes: "", players: [1] }], { page: "/nets/session" });
+  const dup = await b.call("saveSession", [{ team_id: T1, session_date: "2026-11-20", venue: "Test nets", fee: 6, notes: "", start_time: "19:00", end_time: "21:00", players: [1] }], { page: "/nets/session" });
   assert.match(dup.value?.error ?? "", /already exists/);
+
+  // Times are required, the end after the start, and both show on the Nets list.
+  const base = { team_id: T1, session_date: "2026-11-21", venue: "Timed nets", fee: 6, notes: "", players: [] };
+  for (const [start_time, end_time, msg] of [["", "", /From and To/], ["19:00", "", /From and To/], ["21:00", "19:00", /after/], ["7pm", "21:00", /times again/], ["25:00", "26:00", /times again/]])
+    assert.match((await b.call("saveSession", [{ ...base, start_time, end_time }], { page: "/nets/session" })).value?.error ?? "", msg, `${start_time}-${end_time}`);
+  assert.match((await b.html(`/nets?team=${T1}`)).body, /7pm – 9pm · 3 players/);
+  // Changing the time of an upcoming session is flagged (and sent to players' phones); other edits aren't.
+  const later = await b.call("saveSession", [{ ...base, session_date: "2099-01-03", start_time: "18:00", end_time: "20:00" }], { page: "/nets/session" });
+  const edit = (x) => b.call("saveSession", [{ ...base, id: later.value.id, session_date: "2099-01-03", start_time: "18:00", end_time: "20:00", ...x }], { page: "/nets/session" });
+  assert.equal((await edit({ notes: "bring pads" })).value?.moved, false);
+  assert.equal((await edit({ start_time: "18:30", end_time: "20:30" })).value?.moved, true);
+  assert.match((await b.html(`/nets/session?id=${later.value.id}`)).body, /value="18:30"/);
+  await b.form("deleteSession", { id: later.value.id, team: T1 }, { page: "/nets/attendance" });
 
   const page = await b.html(`/nets/attendance?team=${T1}&s=${sid}`);
   assert.equal(page.status, 200);

@@ -43,3 +43,20 @@ export function tidyClub<T extends string | null | undefined>(name: T): T {
 }
 /** For rows saved before names were tidied on saving. */
 export const named = <R extends object>(rows: R[]) => rows.map((r) => ("opponent" in r ? { ...r, opponent: tidyClub(r.opponent as string) } : r));
+
+/** "19:00" → "7pm", "19:30" → "7:30pm", "12:00" → "12pm". */
+export function clock(t: string): string {
+  const [h, m] = t.split(":").map(Number);
+  if (!Number.isFinite(h)) return "";
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
+}
+/** "7pm – 9pm", "from 7pm", or "" when the session has no time. */
+export function timeLabel(start?: string, end?: string): string {
+  if (!start) return "";
+  return end ? `${clock(start)} – ${clock(end)}` : `from ${clock(start)}`;
+}
+/** "Sat, 19 Dec 2026, 7pm – 9pm" (just the date when there's no time). */
+export function whenLabel(date: string, start?: string, end?: string): string {
+  const t = timeLabel(start, end);
+  return t ? `${dayLabel(date)}, ${t}` : dayLabel(date);
+}

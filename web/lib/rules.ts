@@ -19,6 +19,8 @@ export type RawRow = {
   session_date: string;
   venue: string;
   fee: number;
+  start_time?: string;
+  end_time?: string;
   player_id: number;
   player: string;
   attended: boolean;

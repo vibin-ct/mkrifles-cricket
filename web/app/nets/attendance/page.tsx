@@ -10,7 +10,7 @@ import { requireArea } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { allRows, getSessions, getTeams, pickTeam, summarise } from "@/lib/data";
 import { driveReady } from "@/lib/export";
-import { dayLabel, money } from "@/lib/format";
+import { dayLabel, money, whenLabel } from "@/lib/format";
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
@@ -76,7 +76,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <section className="glass flex flex-col gap-2.5 px-4 py-3.5">
         <div>
           <label htmlFor="qs-s" className="text-[13px] font-semibold text-club-muted">Session</label>
-          <SessionPicker value={s.id} options={sessions.map((x) => ({ value: x.id, label: `${dayLabel(x.session_date)}${x.venue ? ` · ${x.venue}` : ""}` }))} />
+          <SessionPicker value={s.id} options={sessions.map((x) => ({ value: x.id, label: `${whenLabel(x.session_date, x.start_time, x.end_time)}${x.venue ? ` · ${x.venue}` : ""}` }))} />
           <div className="mt-1 text-[13px] text-club-muted">
             {s.fee ? (
               <>

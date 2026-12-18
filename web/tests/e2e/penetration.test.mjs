@@ -57,7 +57,7 @@ test("SQL injection in forms and action arguments is stored as text or refused",
     const x = await b.call("saveXI", [bad, [1]], { page: "/team/xi" });
     assert.ok(x.status === 200 && x.value?.ok === false, `saveXI(${JSON.stringify(bad)})`);
   }
-  const s = await b.call("saveSession", [{ team_id: "1 or 1=1", session_date: "2026-01-01'; drop table sessions;--", venue: "v", fee: 1, notes: "", players: ["1); drop table players;--"] }], { page: "/nets/session" });
+  const s = await b.call("saveSession", [{ team_id: "1 or 1=1", session_date: "2026-01-01'; drop table sessions;--", venue: "v", fee: 1, notes: "", start_time: "19:00", end_time: "21:00", players: ["1); drop table players;--"] }], { page: "/nets/session" });
   assert.equal(s.value?.ok, false);
   const ids = await b.call("addSessionPlayers", [1, ["1) or (1=1", "2; drop table x"]], { page: "/nets/attendance" });
   assert.equal(ids.value?.ok, false);
@@ -93,7 +93,7 @@ test("oversized and out-of-range input is refused with a message, not a crash", 
   assert.equal((await b.form("createMatch", { tournament_id: 1, team_id: 1, match_date: "2027-02-30", opponent: "x" }, { page: "/team" })).err, "Pick a date.");
   assert.equal((await b.form("createMatch", { tournament_id: 99999, team_id: 1, match_date: "2027-02-01", opponent: "x" }, { page: "/team" })).err, "That tournament or team no longer exists.");
 
-  const base = { team_id: 1, session_date: "2027-01-05", venue: "v", notes: "", players: [1] };
+  const base = { team_id: 1, session_date: "2027-01-05", venue: "v", notes: "", start_time: "19:00", end_time: "21:00", players: [1] };
   for (const fee of [-5, 1e9, "abc", 1001]) {
     const r = await b.call("saveSession", [{ ...base, fee }], { page: "/nets/session" });
     assert.match(r.value?.error ?? "", /fee must be/, String(fee));

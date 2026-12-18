@@ -178,6 +178,9 @@ export const ENSURE: { name: string; sql: string }[] = [
   { name: "session_players.attended_by", sql: "alter table session_players add column if not exists attended_by varchar(10)" },
   { name: "session_players.paid_by", sql: "alter table session_players add column if not exists paid_by varchar(10)" },
   { name: "session_players.paid_marked_at", sql: "alter table session_players add column if not exists paid_marked_at timestamptz" },
+  // Session times, "From" and "To". Older sessions have none.
+  { name: "sessions.start_time", sql: "alter table sessions add column if not exists start_time time" },
+  { name: "sessions.end_time", sql: "alter table sessions add column if not exists end_time time" },
   { name: "matches.fee", sql: "alter table matches add column if not exists fee numeric(10,2)" },
   { name: "match_players.paid", sql: "alter table match_players add column if not exists paid boolean" },
   { name: "match_players.amount_paid", sql: "alter table match_players add column if not exists amount_paid numeric(10,2)" },

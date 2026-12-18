@@ -95,7 +95,7 @@ export function mySeason(rows: CalcRow[], games: Pick<Season, "games" | "teamGam
 export const owing = (rows: CalcRow[]) => rows.filter((r) => owes(r.status));
 
 export type Upcoming = {
-  id: number; session_date: string; venue: string; fee: number; team: string;
+  id: number; session_date: string; venue: string; fee: number; team: string; start_time: string; end_time: string;
   available: number; notAvailable: number; reply: "in" | "out" | null; paid: boolean;
   /** Everyone else who said Available, in the order they replied. Only filled once I've said Available myself. */
   others: string[];
@@ -105,7 +105,7 @@ export type LiveReply = Pick<Upcoming, "id" | "available" | "notAvailable" | "ot
 /** Upcoming nets for my team (and any I've been put on), with reply counts and my own reply. */
 export async function upcomingNets(p: MyPlayer): Promise<Upcoming[]> {
   return (await q(
-    `select s.id, s.session_date::text as session_date, coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee, t.name as team,
+    `select s.id, s.session_date::text as session_date, coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee, t.name as team, coalesce(to_char(s.start_time, 'HH24:MI'), '') as start_time, coalesce(to_char(s.end_time, 'HH24:MI'), '') as end_time,
             (select count(*) from session_replies r where r.session_id = s.id and r.reply = 'in')::int as available,
             (select count(*) from session_replies r where r.session_id = s.id and r.reply = 'out')::int as "notAvailable",
             (select r.reply from session_replies r where r.session_id = s.id and r.player_id = $2) as reply,

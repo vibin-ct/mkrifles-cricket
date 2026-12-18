@@ -297,7 +297,7 @@ test("accounts-only mode: shared passwords stop working, everyone signs in as th
   assert.equal(await goesTo(visitor, "/nets"), "/signin");
   // Someone who unlocked with the shared password before the switch loses access too.
   assert.equal(await goesTo(shared, "/admin"), "/signin");
-  const blocked = await shared.call("saveSession", [{ team_id: 1, session_date: "2026-10-10", venue: "Hack", fee: 1, notes: "", players: [] }], { page: "/nets/session" });
+  const blocked = await shared.call("saveSession", [{ team_id: 1, session_date: "2026-10-10", venue: "Hack", fee: 1, notes: "", start_time: "19:00", end_time: "21:00", players: [] }], { page: "/nets/session" });
   assert.ok(!blocked.value?.ok);
 
   // Members: a player is sent to Me, not Nets.
@@ -425,7 +425,7 @@ test("notifications: only signed-in members, only real push services; new sessio
   assert.equal((await new Browser().call("savePushSubscription", [good], { page: "/me" })).value?.ok, false, "signed-out visitors can't");
 
   // A new session with "Notify all players" saves fine (nobody subscribed here, so it reaches 0 phones).
-  const r = await admin.call("saveSession", [{ team_id: 1, session_date: "2026-12-30", venue: `Push nets ${tag}`, fee: 5, notes: "", players: [1], notify: true }], { page: "/nets/session" });
+  const r = await admin.call("saveSession", [{ team_id: 1, session_date: "2026-12-30", venue: `Push nets ${tag}`, fee: 5, notes: "", start_time: "19:00", end_time: "21:00", players: [1], notify: true }], { page: "/nets/session" });
   assert.equal(r.value?.ok, true);
   assert.equal(r.value?.notified, 0);
 });

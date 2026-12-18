@@ -17,10 +17,12 @@ export default function SessionForm({
 }: {
   teamId: number;
   players: P[];
-  initial: { id?: number; session_date: string; venue: string; fee: number; notes: string; players: number[] };
+  initial: { id?: number; session_date: string; venue: string; fee: number; notes: string; start_time: string; end_time: string; players: number[] };
 }) {
   const router = useRouter();
   const [date, setDate] = useState(initial.session_date);
+  const [from, setFrom] = useState(initial.start_time);
+  const [to, setTo] = useState(initial.end_time);
   const [venue, setVenue] = useState(initial.venue);
   const [fee, setFee] = useState(initial.fee ? initial.fee.toFixed(2) : "");
   const [notes, setNotes] = useState(initial.notes);
@@ -41,6 +43,11 @@ export default function SessionForm({
 
   const submit = () => {
     setErr("");
+    if (!from || !to) {
+      setErr("Add the From and To times.");
+      toast("Add the From and To times.", true);
+      return;
+    }
     start(async () => {
       let r: Awaited<ReturnType<typeof saveSession>>;
       try {
@@ -51,6 +58,8 @@ export default function SessionForm({
           venue,
           fee: Number(fee) || 0,
           notes,
+          start_time: from,
+          end_time: to,
           players: [...sel],
           notify: !initial.id && notify,
         });
@@ -65,7 +74,11 @@ export default function SessionForm({
         toast(r.error ?? "Couldn't save.", true);
         return;
       }
-      const done = initial.id ? "Session saved" : r.notified ? `Session created · sent to ${r.notified} ${r.notified === 1 ? "phone" : "phones"}` : "Session created";
+      const done = initial.id
+        ? r.moved && r.notified
+          ? `Session saved · change sent to ${r.notified} ${r.notified === 1 ? "phone" : "phones"}`
+          : "Session saved"
+        : r.notified ? `Session created · sent to ${r.notified} ${r.notified === 1 ? "phone" : "phones"}` : "Session created";
       router.push(`/nets?team=${teamId}&msg=${encodeURIComponent(done)}`);
     });
   };
@@ -84,6 +97,30 @@ export default function SessionForm({
             <input id="f" inputMode="decimal" className="field pl-7 font-semibold" placeholder="0.00" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^0-9.]/g, ""))} />
           </div>
         </div>
+        <div>
+          <label className="label" htmlFor="t1">From</label>
+          <input
+            id="t1"
+            type="time"
+            step={900}
+            required
+            className="field"
+            value={from}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFrom(v);
+              // Most sessions are two hours: suggest an end time, which can be changed.
+              if (v && !to) setTo(`${String((Number(v.slice(0, 2)) + 2) % 24).padStart(2, "0")}${v.slice(2)}`);
+            }}
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="t2">To</label>
+          <input id="t2" type="time" step={900} required className="field" value={to} onChange={(e) => setTo(e.target.value)} />
+        </div>
+        {initial.id && (
+          <p className="col-span-2 -mt-1.5 px-0.5 text-[13px] text-club-muted">Changing the date or time sends players a notification.</p>
+        )}
         <div className="col-span-2">
           <label className="label" htmlFor="v">Venue</label>
           <input id="v" className="field" placeholder="e.g. Indoor nets · Lane 2" value={venue} onChange={(e) => setVenue(e.target.value)} />

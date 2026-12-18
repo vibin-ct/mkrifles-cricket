@@ -41,7 +41,7 @@ before(async () => {
   });
   const ok = await timed("approve", ids.map((id) => () => admin.form("decideMember", { id, decision: "approve", team: "1" }, { page: "/admin" })));
   assert.equal(ok.filter((r) => /Approved/.test(r.msg ?? "")).length, N);
-  const r = await admin.call("saveSession", [{ team_id: 1, session_date: day(6), venue: `Load nets ${tag}`, fee: 5, notes: "", players: [] }], { page: "/nets/session" });
+  const r = await admin.call("saveSession", [{ team_id: 1, session_date: day(6), venue: `Load nets ${tag}`, fee: 5, notes: "", start_time: "19:00", end_time: "21:00", players: [] }], { page: "/nets/session" });
   assert.equal(r.value?.ok, true);
   sid = r.value.id;
 });

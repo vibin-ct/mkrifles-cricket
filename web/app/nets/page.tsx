@@ -3,12 +3,15 @@ import { remindersIfDue } from "@/lib/reminders";
 import Link from "next/link";
 import QuerySelect from "@/components/QuerySelect";
 import Shell from "@/components/Shell";
-import { Chevron, Lock, Plus } from "@/components/Icons";
+import { Chevron, Lock, Plus, WhatsAppIcon } from "@/components/Icons";
 import { DateBlock, Empty, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
 import { getSessionCards, getTeams, pickTeam } from "@/lib/data";
-import { dd, mon, money, plural } from "@/lib/format";
+import { dd, mon, money, plural, timeLabel } from "@/lib/format";
 import { today } from "@/lib/rules";
+import { q } from "@/lib/db";
+import { groupMessage, waLink } from "@/lib/whatsapp";
+import { headers } from "next/headers";
 
 export default async function SessionsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
@@ -26,6 +29,17 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
   const open = cards.filter((c) => !c.completed);
   const doneList = cards.filter((c) => c.completed);
   const showAll = sp.all === "1";
+  // For the WhatsApp group button: replies so far to upcoming sessions, and this app's address.
+  const soon = open.filter((c) => c.upcoming).map((c) => c.id);
+  const counts = soon.length
+    ? await q(
+        "select session_id, (count(*) filter (where reply = 'in'))::int as yes, (count(*) filter (where reply = 'out'))::int as no from session_replies where session_id = any($1::int[]) group by session_id",
+        [soon],
+      )
+    : [];
+  const replies = new Map(counts.map((r) => [r.session_id as number, { yes: r.yes as number, no: r.no as number }]));
+  const h = await headers();
+  const app = `https://${h.get("x-forwarded-host") ?? h.get("host") ?? "mkriflescc.vercel.app"}`.replace("https://localhost", "http://localhost").replace("https://127.0.0.1", "http://127.0.0.1");
   const qs = `?team=${team.id}`;
 
   return (
@@ -50,7 +64,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
             <Link href={`/nets/attendance?team=${team.id}&s=${c.id}`} className="min-w-0 flex-1">
               <div className="truncate text-[17px] font-semibold">{c.venue || "Nets session"}</div>
               <div className="mt-0.5 text-[13px] text-club-muted">
-                {plural(c.players, "player")} · {c.fee ? `${money(c.fee)} fee` : "Free session"}
+                {[timeLabel(c.start_time, c.end_time), plural(c.players, "player"), c.fee ? `${money(c.fee)} fee` : "Free session"].filter(Boolean).join(" · ")}
               </div>
               <div className="mt-1.5">
                 {c.upcoming ? (
@@ -62,6 +76,18 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
                 )}
               </div>
             </Link>
+            {(c.upcoming || c.owed > 0) && (
+              <a
+                href={waLink(groupMessage(c, replies.get(c.id) ?? { yes: 0, no: 0 }, app))}
+                target="_blank"
+                rel="noopener"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 transition active:scale-95"
+                aria-label={c.upcoming ? "Share this session to the WhatsApp group" : "Send a payment reminder to the WhatsApp group"}
+                title="Share to WhatsApp group"
+              >
+                <WhatsAppIcon className="h-5 w-5 text-[#25D366]" />
+              </a>
+            )}
             <Link
               href={`/nets/attendance?team=${team.id}&s=${c.id}`}
               className="flex h-11 w-11 items-center justify-center rounded-xl border border-club/15 bg-white/70 text-club transition active:scale-95"

@@ -21,7 +21,7 @@ import {
 } from "@/lib/auth";
 import { clubName, clubTeamId } from "@/lib/club";
 import { ATTENDED } from "@/lib/me";
-import { dayLabel, tidyClub } from "@/lib/format";
+import { dayLabel, tidyClub, timeLabel, whenLabel } from "@/lib/format";
 import { notifyAll, notifyPlayers } from "@/lib/push";
 import { setTicket } from "@/lib/ticket";
 import { pushEndpointOk } from "@/lib/webpush";
@@ -94,11 +94,13 @@ export type SessionInput = {
   venue: string;
   fee: number;
   notes: string;
+  start_time?: string; // "19:00", or "" for none
+  end_time?: string;
   players: number[];
   notify?: boolean; // new sessions: tell every player who turned notifications on
 };
 
-export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: number; error?: string; notified?: number }> {
+export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: number; error?: string; notified?: number; moved?: boolean }> {
   await assertArea("nets");
   if (!i || typeof i !== "object") return { ok: false, error: "Something went wrong. Reload and try again." };
   const team = posInt(i.team_id);
@@ -113,17 +115,27 @@ export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: 
   const notes = clean(i.notes, MAX.notes);
   if (venue == null) return { ok: false, error: `Keep the venue under ${MAX.venue} characters.` };
   if (notes == null) return { ok: false, error: `Keep the notes under ${MAX.notes} characters.` };
+  const hhmm = (v: unknown) => (v == null || v === "" ? "" : typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+  const from = hhmm(i.start_time);
+  const to = hhmm(i.end_time);
+  if (from == null || to == null) return { ok: false, error: "Pick the times again." };
+  if (!from || !to) return { ok: false, error: "Add the From and To times." };
+  if (to <= from) return { ok: false, error: "The To time must be after the From time." };
+  let before: { d: string; s: string; e: string } | undefined;
   try {
     const id = await tx(async (t) => {
       let sid = editId;
       if (sid) {
-        const r = await t("update sessions set session_date = $1::date, venue = $2, fee = $3, notes = $4 where id = $5 returning id",
-          [i.session_date, venue, fee, notes, sid]);
+        before = (
+          await t("select session_date::text as d, coalesce(to_char(start_time, 'HH24:MI'), '') as s, coalesce(to_char(end_time, 'HH24:MI'), '') as e from sessions where id = $1", [sid])
+        )[0] as typeof before;
+        const r = await t("update sessions set session_date = $1::date, venue = $2, fee = $3, notes = $4, start_time = $6::time, end_time = $7::time where id = $5 returning id",
+          [i.session_date, venue, fee, notes, sid, from || null, to || null]);
         if (!r.length) return null;
       } else {
         const r = await t(
-          "insert into sessions (team_id, session_date, venue, fee, notes) select $1, $2::date, $3, $4, $5 where exists (select 1 from teams where id = $1) returning id",
-          [team, i.session_date, venue, fee, notes],
+          "insert into sessions (team_id, session_date, venue, fee, notes, start_time, end_time) select $1, $2::date, $3, $4, $5, $6::time, $7::time where exists (select 1 from teams where id = $1) returning id",
+          [team, i.session_date, venue, fee, notes, from || null, to || null],
         );
         if (!r.length) return null;
         sid = r[0].id as number;
@@ -150,9 +162,22 @@ export async function saveSession(i: SessionInput): Promise<{ ok: boolean; id?: 
       const team = (await q("select name from teams where id = $1", [i.team_id]))[0]?.name ?? "";
       const when = new Date(`${i.session_date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
       const bits = [venue || "Nets", fee ? `£${fee.toFixed(2)}` : "", team].filter(Boolean);
-      notified = (await notifyAll({ title: `New nets session: ${when}`, body: bits.join(" · "), url: "/club" })).sent;
+      const hours = timeLabel(from, to);
+      notified = (await notifyAll({ title: `New nets session: ${when}${hours ? `, ${hours}` : ""}`, body: bits.join(" · "), url: "/club" })).sent;
     }
-    return { ok: true, id, notified };
+    // A changed day or time of a session still to come: tell the players, who may have planned around the old one.
+    const moved = before && (before.d !== i.session_date || before.s !== from || before.e !== to);
+    if (editId && moved && i.session_date >= today()) {
+      const was = before!.d === i.session_date ? timeLabel(before!.s, before!.e) || "no time set" : whenLabel(before!.d, before!.s, before!.e);
+      notified = (
+        await notifyAll({
+          title: `Nets changed: now ${whenLabel(i.session_date, from, to)}`,
+          body: `${venue || "Nets"} · was ${was}. Check you can still make it.`,
+          url: "/club",
+        })
+      ).sent;
+    }
+    return { ok: true, id, notified, moved: Boolean(editId && moved) };
   } catch (e) {
     if (unique(e)) return { ok: false, error: "A session for this team, date and venue already exists." };
     throw e;

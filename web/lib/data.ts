@@ -42,7 +42,7 @@ export async function allRows(teamId?: number, opts: { sessionId?: number; from?
   if (opts.to) add("s.session_date <= ?::date", opts.to);
   const rows = (await q(
     `select sp.id, sp.session_id, s.team_id, t.name as team, s.session_date::text as session_date,
-            coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee, sp.player_id, p.name as player,
+            coalesce(s.venue, '') as venue, coalesce(s.fee, 0)::float8 as fee, coalesce(to_char(s.start_time, 'HH24:MI'), '') as start_time, coalesce(to_char(s.end_time, 'HH24:MI'), '') as end_time, sp.player_id, p.name as player,
             coalesce(sp.attended, false) as attended, coalesce(sp.paid, false) as paid,
             coalesce(sp.amount_paid, 0)::float8 as amount_paid, sp.paid_date::text as paid_date
      from session_players sp join sessions s on s.id = sp.session_id
@@ -61,6 +61,9 @@ export type SessionInfo = {
   venue: string;
   fee: number;
   notes: string;
+  /** "19:00", or "" when not set. */
+  start_time: string;
+  end_time: string;
 };
 
 export async function getSessions(teamId: number): Promise<SessionInfo[]> {
@@ -75,7 +78,7 @@ export async function getSessions(teamId: number): Promise<SessionInfo[]> {
 export async function getSession(id: number): Promise<SessionInfo | undefined> {
   const r = await q(
     `select id, team_id, session_date::text as session_date, coalesce(venue, '') as venue,
-            coalesce(fee, 0)::float8 as fee, coalesce(notes, '') as notes from sessions where id = $1`,
+            coalesce(fee, 0)::float8 as fee, coalesce(notes, '') as notes, coalesce(to_char(start_time, 'HH24:MI'), '') as start_time, coalesce(to_char(end_time, 'HH24:MI'), '') as end_time from sessions where id = $1`,
     [id],
   );
   return r[0] as SessionInfo | undefined;
@@ -95,7 +98,7 @@ export type SessionCard = SessionInfo & {
 export async function getSessionCards(teamId: number, now = today()): Promise<SessionCard[]> {
   const rows = (await q(
     `select s.id, s.team_id, s.session_date::text as session_date, coalesce(s.venue, '') as venue,
-            coalesce(s.fee, 0)::float8 as fee, coalesce(s.notes, '') as notes,
+            coalesce(s.fee, 0)::float8 as fee, coalesce(s.notes, '') as notes, coalesce(to_char(s.start_time, 'HH24:MI'), '') as start_time, coalesce(to_char(s.end_time, 'HH24:MI'), '') as end_time,
             count(x.id)::int as players, (count(*) filter (where x.attended))::int as came,
             (count(*) filter (where x.due > 0))::int as owed, coalesce(sum(x.due), 0)::float8 as due, coalesce(sum(x.amount), 0)::float8 as got
      from sessions s

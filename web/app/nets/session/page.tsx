@@ -42,7 +42,7 @@ export default async function SessionEditPage({ searchParams }: { searchParams: 
         initial={
           existing
             ? { ...existing, players: chosen }
-            : { session_date: today(), venue: "", fee: 0, notes: "", players: [] }
+            : { session_date: today(), venue: "", fee: 0, notes: "", start_time: "", end_time: "", players: [] }
         }
       />
       {existing && (

@@ -95,7 +95,7 @@ test("the tab bar: players get My Club and Me; admins get My Club, Nets, Team, A
 // ---- Replies and "I've paid" ----
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toLocaleDateString("en-CA"); };
 async function session(date, venue) {
-  const r = await admin.call("saveSession", [{ team_id: 1, session_date: date, venue, fee: 7, notes: "", players: [] }], { page: "/nets/session" });
+  const r = await admin.call("saveSession", [{ team_id: 1, session_date: date, venue, fee: 7, notes: "", start_time: "19:00", end_time: "21:00", players: [] }], { page: "/nets/session" });
   assert.equal(r.value?.ok, true, JSON.stringify(r.value));
   sessions.push(r.value.id);
   return r.value.id;

@@ -8,7 +8,7 @@ import Shell from "@/components/Shell";
 import { Chevron } from "@/components/Icons";
 import { Empty, Pill, SectionTitle } from "@/components/ui";
 import { requireArea } from "@/lib/auth";
-import { dayLabel, money, plural, shortDate, untilLabel } from "@/lib/format";
+import { dayLabel, money, plural, shortDate, untilLabel, timeLabel } from "@/lib/format";
 import { getMember } from "@/lib/members";
 import { today } from "@/lib/rules";
 import { myRows, mySeason, playerOf, recentNets, seasonGames, toPay, upcomingNets, type Recent, type Upcoming } from "@/lib/me";
@@ -118,7 +118,7 @@ function NextSession({ u, me, now }: { u: Upcoming; me: string; now: string }) {
       <div>
         <div className="text-[24px] font-bold leading-tight text-club-head">{dayLabel(u.session_date)}</div>
         <div className="mt-1 text-[15px] text-club-ink2">
-          {u.venue || "Nets"} · {money(u.fee)} · {u.team}
+          {[timeLabel(u.start_time, u.end_time), u.venue || "Nets", money(u.fee), u.team].filter(Boolean).join(" · ")}
         </div>
       </div>
       <Reply u={u} me={me} />
@@ -134,7 +134,7 @@ function LaterRow({ u, me }: { u: Upcoming; me: string }) {
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold">{dayLabel(u.session_date)}</span>
           <span className="block truncate text-[14px] text-club-muted">
-            {u.venue || "Nets"} · {money(u.fee)}
+            {[timeLabel(u.start_time, u.end_time), u.venue || "Nets", money(u.fee)].filter(Boolean).join(" · ")}
           </span>
         </span>
         <MyReply u={u} />

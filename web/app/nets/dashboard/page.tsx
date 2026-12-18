@@ -7,6 +7,7 @@ import { requireArea } from "@/lib/auth";
 import { allRows, getPlayers, getTeams } from "@/lib/data";
 import { addDays, dayLabel, money, shortDate } from "@/lib/format";
 import { today } from "@/lib/rules";
+import { paymentReminder, waLink } from "@/lib/whatsapp";
 
 const RANGES = [
   { value: "30", label: "Last 30 days" },
@@ -56,11 +57,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const collected = rows.reduce((a, r) => a + r.amount_paid, 0);
   const outstanding = rows.reduce((a, r) => a + r.outstanding, 0);
 
-  type G = { id: number; name: string; contact: string; team: string; total: number; attended: number; expected: number; paid: number; owed: number; owedN: number; oldest: string | null; pct: number };
+  type G = { id: number; name: string; contact: string; team: string; total: number; attended: number; expected: number; paid: number; owed: number; owedN: number; oldest: string | null; pct: number; items: { date: string; amount: number; start?: string; end?: string }[] };
   const stats = new Map<number, G>();
   for (const p of players.flat()) {
     const total = sessionsByTeam.get(p.team_id)?.size ?? 0;
-    stats.set(p.id, { id: p.id, name: p.name, contact: p.contact, team: teamName.get(p.team_id) ?? "", total, attended: 0, expected: 0, paid: 0, owed: 0, owedN: 0, oldest: null, pct: 0 });
+    stats.set(p.id, { id: p.id, name: p.name, contact: p.contact, team: teamName.get(p.team_id) ?? "", total, attended: 0, expected: 0, paid: 0, owed: 0, owedN: 0, oldest: null, pct: 0, items: [] });
   }
   const seen = new Set<number>();
   for (const r of rows) {
@@ -73,6 +74,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     if (r.outstanding > 0) {
       g.owed += r.outstanding;
       g.owedN += 1;
+      g.items.push({ date: r.session_date, amount: r.outstanding, start: r.start_time, end: r.end_time });
       if (!g.oldest || r.session_date < g.oldest) g.oldest = r.session_date;
     }
   }
@@ -224,16 +226,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   );
 }
 
-/** WhatsApp link with a friendly reminder, straight to the player's number when it looks like a phone number. */
-function nudgeLink(g: { name: string; contact: string; owed: number; owedN: number; oldest: string | null }) {
-  const first = g.name.split(" ")[0];
-  const text = `Hi ${first}, a friendly reminder from MK Rifles CC: you have ${money(g.owed)} outstanding for ${g.owedN} nets ${
-    g.owedN === 1 ? "session" : "sessions"
-  }${g.oldest ? ` (since ${shortDate(g.oldest)})` : ""}. Thanks!`;
-  let d = (g.contact || "").replace(/[^\d+]/g, "").replace(/^\+/, "").replace(/^00/, "");
-  if (d.startsWith("0")) d = "44" + d.slice(1); // UK number written as 07…
-  const to = /^\d{10,15}$/.test(d) ? d : "";
-  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+/** WhatsApp link with a friendly reminder listing each unpaid session, straight to the player's number when there is one. */
+function nudgeLink(g: { name: string; contact: string; items: { date: string; amount: number; start?: string; end?: string }[] }) {
+  return waLink(paymentReminder(g.name, g.items), g.contact || "");
 }
 
 function Table({ head, rows, foot }: { head: string[]; rows: React.ReactNode[][]; foot?: React.ReactNode[] }) {

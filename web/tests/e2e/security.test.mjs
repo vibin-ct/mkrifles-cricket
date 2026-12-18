@@ -52,7 +52,7 @@ test("the sign-in cookie is HttpOnly, Secure and SameSite=Lax", async () => {
 test("every Nets and Admin write is refused without unlocking (even when sent by hand)", async () => {
   const b = new Browser();
   const calls = [
-    ["saveSession", [{ team_id: 1, session_date: "2026-10-10", venue: "Hack", fee: 1, notes: "", players: [1] }]],
+    ["saveSession", [{ team_id: 1, session_date: "2026-10-10", venue: "Hack", fee: 1, notes: "", start_time: "19:00", end_time: "21:00", players: [1] }]],
     ["saveAttendance", [1, [{ id: 1, attended: false, paid: false, amount: null, paid_date: null }]]],
     ["addSessionPlayers", [1, [10]]],
   ];
