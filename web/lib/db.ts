@@ -192,12 +192,35 @@ export const ENSURE: { name: string; sql: string }[] = [
     sql: `create table if not exists notification_log (member_id int not null references members(id) on delete cascade,
           kind varchar(20) not null, ref int not null, day date not null, primary key (member_id, kind, ref, day))`,
   },
+  // Admin > Activity: who uses the app, and the problems they hit (lib/activity.ts).
+  {
+    name: "app_usage",
+    sql: `create table if not exists app_usage (member_id int not null references members(id) on delete cascade, day date not null,
+          screen varchar(40) not null, views int not null default 1, last_at timestamptz not null default now(), primary key (member_id, day, screen))`,
+  },
+  { name: "ix_app_usage_day", sql: "create index if not exists ix_app_usage_day on app_usage (day)" },
+  {
+    name: "app_problems",
+    sql: `create table if not exists app_problems (id serial primary key, fingerprint char(64) not null unique, kind varchar(12) not null,
+          screen varchar(40) not null, message varchar(200) not null, stack text not null default '', status varchar(12) not null default 'open',
+          first_at timestamptz not null default now(), last_at timestamptz not null default now(), reopened int not null default 0,
+          fix_note text not null default '', fix_commit varchar(40) not null default '', decided_at timestamptz)`,
+  },
+  {
+    name: "app_problem_hits",
+    sql: `create table if not exists app_problem_hits (id serial primary key, problem_id int not null references app_problems(id) on delete cascade,
+          member_id int references members(id) on delete set null, at timestamptz not null default now(), build varchar(64) not null default '',
+          device varchar(10) not null default '')`,
+  },
+  { name: "ix_app_problem_hits_problem_id", sql: "create index if not exists ix_app_problem_hits_problem_id on app_problem_hits (problem_id)" },
+  { name: "ix_app_problem_hits_member_id", sql: "create index if not exists ix_app_problem_hits_member_id on app_problem_hits (member_id)" },
 ];
 
 /** Every table (names checked against this fixed list, never user input). */
 export const LOCKED = [
   "teams", "players", "sessions", "session_players", "tournaments", "matches", "match_players", "settings",
   "login_attempts", "members", "reset_tokens", "audit_log", "push_subscriptions", "session_replies", "notification_log",
+  "app_usage", "app_problems", "app_problem_hits",
 ];
 
 async function ensureSchema(run: Q) {

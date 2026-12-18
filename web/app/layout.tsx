@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Flash from "@/components/Flash";
 import Splash, { SPLASH_SCRIPT } from "@/components/Splash";
 import SwRegister from "@/components/SwRegister";
+import Track from "@/components/Track";
 import "./globals.css";
 
 // Every screen shows live club data, so build each page when it is opened, never at deploy time.
@@ -49,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Flash />
         </Suspense>
         <SwRegister />
+        <Track />
       </body>
     </html>
   );

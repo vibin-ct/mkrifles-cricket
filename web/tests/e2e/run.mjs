@@ -9,8 +9,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { addBulk } from "./bulk.mjs";
 import { PW } from "./client.mjs";
 
-const PORT = 3210;
-const DIR = path.resolve(".testdb");
+// TEST_PORT gives a run its own server and database, so several can go side by side (with --no-build).
+const PORT = Number(process.env.TEST_PORT) || 3210;
+const NAME = PORT === 3210 ? ".testdb" : `.testdb-${PORT}`;
+const DIR = path.resolve(NAME);
 const node = process.execPath;
 const run = (args, env = {}) => spawnSync(node, args, { stdio: "inherit", env: { ...process.env, ...env } }).status ?? 1;
 
@@ -37,6 +39,7 @@ const env = {
   VAPID_PUBLIC_KEY: "BO9AfJ_kC_M9t5Flscwf8_ln-ShJ7qzetiABwm9-RlwVljOAcN72m9TTi9ZYcTxhVXBLNDsmA56hXVK4KZuoQ7w",
   VAPID_PRIVATE_KEY: "-Wtd-MHXwutjpA8BG0CL3x7AByNDf_JArLOYdDKjb7w",
   CRON_SECRET: "test-only-cron-secret-0123456789",
+  AGENT_KEY: "test-only-agent-key-0123456789abcdef",
   NETS_PASSWORD: PW.nets,
   ADMIN_PASSWORD: PW.admin,
   APP_PASSWORD: "",
@@ -59,11 +62,11 @@ try {
   failed |= run(["--test", "--test-concurrency=1", ...(only.length ? only : ["tests/e2e/"])], { TEST_BASE: `http://localhost:${PORT}` });
 } finally {
   server.kill();
-  fs.writeFileSync(path.resolve(".testdb.log"), log.join(""));
+  fs.writeFileSync(path.resolve(`${NAME}.log`), log.join(""));
 }
 // Server errors that tests expected (refused actions) are fine; crashes are not.
 if (/FATAL|Unhandled|out of memory/i.test(log.join(""))) {
-  console.error("Server log shows a crash, see .testdb.log");
+  console.error("Server log shows a crash, see the .testdb log");
   failed = 1;
 }
 process.exit(failed ? 1 : 0);

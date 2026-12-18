@@ -75,7 +75,9 @@ test("a nets session: create, mark attendance and payment, export, delete", asyn
   const edit = (x) => b.call("saveSession", [{ ...base, id: later.value.id, session_date: "2099-01-03", start_time: "18:00", end_time: "20:00", ...x }], { page: "/nets/session" });
   assert.equal((await edit({ notes: "bring pads" })).value?.moved, false);
   assert.equal((await edit({ start_time: "18:30", end_time: "20:30" })).value?.moved, true);
-  assert.match((await b.html(`/nets/session?id=${later.value.id}`)).body, /value="18:30"/);
+  const form = (await b.html(`/nets/session?id=${later.value.id}`)).body;
+  assert.match(form, /aria-label="From hour"[\s\S]*?<option value="18" selected=""/);
+  assert.match(form, /aria-label="From minutes"[\s\S]*?<option value="30" selected=""/);
   await b.form("deleteSession", { id: later.value.id, team: T1 }, { page: "/nets/attendance" });
 
   const page = await b.html(`/nets/attendance?team=${T1}&s=${sid}`);

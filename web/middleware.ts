@@ -55,5 +55,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // api/club/ is the live "who's available" check: it runs by itself, so it must not count as activity (or cost a step).
-  matcher: ["/((?!_next/|api/club/|icons/|sw.js|manifest.webmanifest|favicon.ico).*)"],
+  // api/activity is the app's own note of which screen was opened.
+  matcher: ["/((?!_next/|api/club/|api/activity|icons/|sw.js|manifest.webmanifest|favicon.ico).*)"],
 };

@@ -20,7 +20,10 @@ const SUB: Record<Section, { href: string; label: string }[]> = {
     { href: "/team/appearances", label: "Games played" },
     { href: "/team/payments", label: "Payments" },
   ],
-  admin: [],
+  admin: [
+    { href: "/admin", label: "Manage" },
+    { href: "/admin/activity", label: "Activity" },
+  ],
   me: [],
   club: [
     { href: "/club", label: "Nets" },
