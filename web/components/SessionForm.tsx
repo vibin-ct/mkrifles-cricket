@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveSession } from "@/app/actions";
 import { Check } from "./Icons";
@@ -23,6 +23,8 @@ export default function SessionForm({
   const [date, setDate] = useState(initial.session_date);
   const [from, setFrom] = useState(initial.start_time);
   const [to, setTo] = useState(initial.end_time);
+  // To follows From (one hour later) until the manager sets To themselves, or when it was already set.
+  const autoTo = useRef(!initial.end_time);
   const [venue, setVenue] = useState(initial.venue);
   const [fee, setFee] = useState(initial.fee ? initial.fee.toFixed(2) : "");
   const [notes, setNotes] = useState(initial.notes);
@@ -109,14 +111,18 @@ export default function SessionForm({
             onChange={(e) => {
               const v = e.target.value;
               setFrom(v);
-              // Most sessions are two hours: suggest an end time, which can be changed.
-              if (v && !to) setTo(`${String((Number(v.slice(0, 2)) + 2) % 24).padStart(2, "0")}${v.slice(2)}`);
+              if (v && autoTo.current) setTo(`${String((Number(v.slice(0, 2)) + 1) % 24).padStart(2, "0")}${v.slice(2)}`);
             }}
           />
         </div>
         <div>
           <label className="label" htmlFor="t2">To</label>
-          <input id="t2" type="time" step={900} required className="field" value={to} onChange={(e) => setTo(e.target.value)} />
+          <input id="t2" type="time" step={900} required className="field" value={to}
+            onChange={(e) => {
+              autoTo.current = false;
+              setTo(e.target.value);
+            }}
+          />
         </div>
         {initial.id && (
           <p className="col-span-2 -mt-1.5 px-0.5 text-[13px] text-club-muted">Changing the date or time sends players a notification.</p>
