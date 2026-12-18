@@ -99,31 +99,24 @@ export default function SessionForm({
             <input id="f" inputMode="decimal" className="field pl-7 font-semibold" placeholder="0.00" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^0-9.]/g, ""))} />
           </div>
         </div>
-        <div>
-          <label className="label" htmlFor="t1">From</label>
-          <input
-            id="t1"
-            type="time"
-            step={900}
-            required
-            className="field"
-            value={from}
-            onChange={(e) => {
-              const v = e.target.value;
-              setFrom(v);
-              if (v && autoTo.current) setTo(`${String((Number(v.slice(0, 2)) + 1) % 24).padStart(2, "0")}${v.slice(2)}`);
-            }}
-          />
-        </div>
-        <div>
-          <label className="label" htmlFor="t2">To</label>
-          <input id="t2" type="time" step={900} required className="field" value={to}
-            onChange={(e) => {
-              autoTo.current = false;
-              setTo(e.target.value);
-            }}
-          />
-        </div>
+        <TimePick
+          id="t1"
+          label="From"
+          value={from}
+          onChange={(v) => {
+            setFrom(v);
+            if (v && autoTo.current) setTo(`${String((Number(v.slice(0, 2)) + 1) % 24).padStart(2, "0")}${v.slice(2)}`);
+          }}
+        />
+        <TimePick
+          id="t2"
+          label="To"
+          value={to}
+          onChange={(v) => {
+            autoTo.current = false;
+            setTo(v);
+          }}
+        />
         {initial.id && (
           <p className="col-span-2 -mt-1.5 px-0.5 text-[13px] text-club-muted">Changing the date or time sends players a notification.</p>
         )}
@@ -191,5 +184,33 @@ export default function SessionForm({
         {pending ? "Saving…" : `${initial.id ? "Save session" : "Create session"} · ${sel.size} players`}
       </button>
     </>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+const MINUTES = ["00", "15", "30", "45"];
+
+/** Hour and minutes as two lists (phones show them as wheels). Minutes start at 00 and can be changed. */
+function TimePick({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+  const [h, m] = value ? value.split(":") : ["", ""];
+  const mins = MINUTES.includes(m) ? MINUTES : [...MINUTES, m].filter(Boolean).sort();
+  return (
+    <div>
+      <label className="label" htmlFor={id}>{label}</label>
+      <div className="flex items-center gap-1.5">
+        <select id={id} required aria-label={`${label} hour`} className="field flex-1 px-2.5 tabular-nums" value={h} onChange={(e) => onChange(e.target.value ? `${e.target.value}:${m || "00"}` : "")}>
+          <option value="">--</option>
+          {HOURS.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
+        </select>
+        <span className="font-bold text-club-muted">:</span>
+        <select aria-label={`${label} minutes`} className="field flex-1 px-2.5 tabular-nums" value={m || "00"} disabled={!h} onChange={(e) => onChange(`${h}:${e.target.value}`)}>
+          {mins.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
+        </select>
+      </div>
+    </div>
   );
 }
