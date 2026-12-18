@@ -211,7 +211,7 @@ body {
   background: radial-gradient(closest-side, var(--pool-a), transparent);
   left: -30%;
   top: -30%;
-  animation: drift-a 9s ease-in-out infinite alternate;
+  animation: drift-a 6s ease-in-out infinite alternate;
 }
 .drift i + i {
   background: radial-gradient(closest-side, var(--pool-b), transparent);
@@ -219,7 +219,7 @@ body {
   top: auto;
   right: -30%;
   bottom: -30%;
-  animation: drift-b 12s ease-in-out infinite alternate;
+  animation: drift-b 8s ease-in-out infinite alternate;
 }
 :root {
   --pool-a: rgba(20, 184, 166, 0.42);
